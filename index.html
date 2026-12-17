@@ -1,0 +1,3528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIRVIB® &amp; Ultrasport Helicopter Spectrum Analysis System</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- D3.js v7 High-Precision 2D Vector Spectrum & Scroll Zoom -->
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <!-- Three.js r128 & OrbitControls (Global UMD build, compatible with single-file offline/direct open) -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    html, body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .font-mono-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .spectrum-canvas-bg {
+      background-color: #fcfaf4;
+    }
+
+    /* Pulsing ring animation for high-vibration alert peaks */
+    @keyframes pulse-ring {
+      0% {
+        transform: scale(0.85);
+        opacity: 0.95;
+      }
+      70% {
+        transform: scale(2.25);
+        opacity: 0;
+      }
+      100% {
+        transform: scale(2.25);
+        opacity: 0;
+      }
+    }
+    .peak-pulse-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulse-ring 1.6s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+
+    /* Custom scrollbar styling */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* Fill container with 3D canvas and eliminate extra line-height gap */
+    #chart-3d-canvas-host canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      outline: none;
+    }
+
+    /* Hide built-in number input spinners for compact custom RPM fields */
+    input[type="number"].no-spinner::-webkit-outer-spin-button,
+    input[type="number"].no-spinner::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"].no-spinner {
+      -moz-appearance: textfield;
+    }
+
+    /* Strict single-page A4 pure 2D vector spectrum inspection report print styles */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 8mm;
+      }
+      html, body {
+        width: 100% !important;
+        height: auto !important;
+        overflow: visible !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
+        font-size: 9.5px !important;
+        line-height: 1.3 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-only {
+        display: block !important;
+      }
+      /* Force-hide 3D WebGL container; print output is always pure 2D vector SVG */
+      #chart-3d-wrapper {
+        display: none !important;
+      }
+      #chart-wrapper {
+        display: block !important;
+        width: 100% !important;
+        height: 132mm !important;
+        min-height: 132mm !important;
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 6px !important;
+        background-color: #fcfaf4 !important;
+        overflow: hidden !important;
+      }
+      #spectrum-svg {
+        width: 100% !important;
+        height: 100% !important;
+      }
+      #workorder-panel {
+        display: block !important;
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 6px !important;
+        padding: 6px 8px !important;
+        margin-bottom: 6px !important;
+        box-shadow: none !important;
+        background: #ffffff !important;
+      }
+      #main-cockpit {
+        display: block !important;
+        height: auto !important;
+        overflow: visible !important;
+        padding: 0 !important;
+      }
+      #spectrum-deck {
+        display: block !important;
+        border: none !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        overflow: visible !important;
+        height: auto !important;
+      }
+      .print-card {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 6px !important;
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+        margin-top: 6px !important;
+        padding: 6px 8px !important;
+      }
+      .print-ch-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 4px !important;
+      }
+      input {
+        border: none !important;
+        border-bottom: 1px solid #94a3b8 !important;
+        border-radius: 0 !important;
+        padding: 1px 2px !important;
+        background: transparent !important;
+        font-size: 9.5px !important;
+      }
+      .peak-pulse-ring {
+        animation: none !important;
+        opacity: 0.45 !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased min-h-screen lg:h-screen lg:overflow-hidden flex flex-col">
+
+  <!-- Top Navigation Bar -->
+  <header class="no-print shrink-0 bg-slate-900 text-white border-b border-slate-800 z-30 shadow-sm">
+    <div class="w-full px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-400 shrink-0">
+          <i data-lucide="activity" class="w-4 h-4"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-white truncate">AIRVIB® &amp; Ultrasport Helicopter Spectrum Analysis System</h1>
+        </div>
+      </div>
+
+      <!-- Top Quick Actions -->
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="btn-toggle-workorder" type="button" title="Expand or collapse work order info and CH1-CH8 accelerometer locations (auto-expands for A4 print)" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-medium border border-slate-700 transition">
+          <i data-lucide="clipboard-list" class="w-3.5 h-3.5 text-cyan-400"></i>
+          <span>Work Order / Locations</span>
+          <span id="workorder-badge" class="hidden text-[10px] font-mono-num px-1.5 py-0.2 rounded bg-cyan-500/25 text-cyan-200 border border-cyan-400/30"></span>
+        </button>
+
+        <button id="btn-toggle-sidebar" type="button" title="Expand or collapse left channel layers sidebar to maximize chart area" class="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-medium border border-slate-700 transition">
+          <i data-lucide="panel-left" class="w-3.5 h-3.5 text-cyan-400"></i>
+          <span id="sidebar-toggle-label">Hide Layers</span>
+        </button>
+
+        <label for="file-input" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold shadow-sm transition">
+          <i data-lucide="folder-up" class="w-3.5 h-3.5"></i>
+          <span>Import .TXT</span>
+        </label>
+        <input id="file-input" type="file" accept=".txt,.TXT" multiple class="hidden" />
+
+        <button id="btn-reset-spectrum" type="button" title="Clear only spectrum waveforms, peaks, and harmonic markers from the chart while keeping loaded .TXT files" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-600/90 hover:bg-amber-500 text-white text-xs font-semibold border border-amber-500/40 shadow-sm transition">
+          <i data-lucide="eraser" class="w-3.5 h-3.5"></i>
+          <span>Clear Spectrum</span>
+        </button>
+
+        <button id="btn-reset-all" type="button" title="Reset everything (remove all waveforms, loaded .TXT files, work order info, CH1-CH8 locations, filters, and view)" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-semibold border border-rose-500/40 shadow-sm transition">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          <span>Reset All</span>
+        </button>
+
+        <button id="btn-print" type="button" title="Export single-page A4 lossless 2D vector SVG inspection report" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm transition">
+          <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+          <span>Print A4 Report</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Print-only Report Header (hidden on screen) -->
+  <div class="print-only hidden border-b-2 border-slate-900 pb-1.5 mb-2">
+    <div class="flex justify-between items-end">
+      <div>
+        <h1 class="text-base font-bold text-slate-900">Helicopter Vibration Spectrum Inspection Report (2D Vector FFT Spectrum)</h1>
+        <p class="text-[9.5px] text-slate-600">Aircraft Model: Ultrasport 496 · Instrument: AIRVIB® Spectrum Analyzer · Chart Output: Lossless 2D Vector SVG</p>
+      </div>
+      <div class="text-right text-[9.5px] text-slate-600 font-mono-num">
+        <div>Report Generated: <span id="print-timestamp"></span></div>
+        <div>Frequency Range: <span id="print-freq-range">---</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Collapsible Work Order & Accelerometer Location Panel (collapsed by default; auto-expands on A4 print) -->
+  <section id="workorder-panel" class="hidden shrink-0 bg-white border-b border-slate-200 shadow-xs px-3 sm:px-4 py-2.5 z-20">
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+      <div>
+        <label class="block text-slate-500 font-medium mb-0.5">Aircraft Reg No.</label>
+        <input id="meta-reg" type="text" value="" placeholder="Enter Reg No." class="meta-input w-full px-2.5 py-1 rounded-lg border border-slate-300 font-mono-num font-semibold text-slate-800 focus:outline-none focus:border-cyan-500" />
+      </div>
+      <div>
+        <label class="block text-slate-500 font-medium mb-0.5">Inspection Purpose / Work Order Status</label>
+        <input id="meta-phase" type="text" value="" placeholder="Enter inspection purpose or status" class="meta-input w-full px-2.5 py-1 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:border-cyan-500" />
+      </div>
+      <div>
+        <label class="block text-slate-500 font-medium mb-0.5">Test Date</label>
+        <input id="meta-date" type="text" value="" placeholder="YYYY-MM-DD" class="meta-input w-full px-2.5 py-1 rounded-lg border border-slate-300 font-mono-num text-slate-800 focus:outline-none focus:border-cyan-500" />
+      </div>
+      <div>
+        <label class="block text-slate-500 font-medium mb-0.5">Engineer</label>
+        <input id="meta-eng" type="text" value="" placeholder="Enter engineer name" class="meta-input w-full px-2.5 py-1 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:border-cyan-500" />
+      </div>
+    </div>
+
+    <div class="pt-2 mt-2 border-t border-slate-100">
+      <div class="flex items-center justify-between mb-1">
+        <span class="text-xs font-semibold text-slate-600 flex items-center gap-1.5">
+          <i data-lucide="cpu" class="no-print w-3.5 h-3.5 text-cyan-600"></i>
+          Accelerometer Mounting Locations (CH 1 – CH 8)
+        </span>
+        <span class="no-print text-[11px] text-slate-400">Syncs in real time with channel layers and A4 print report</span>
+      </div>
+      <div class="print-ch-grid grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-xs">
+        <div>
+          <label class="block text-[11px] text-slate-500 font-medium mb-0.5">CH 1 Location</label>
+          <input id="meta-ch1" type="text" value="" placeholder="Optional location" class="ch-loc-input w-full px-2 py-1 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:border-cyan-500" />
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-500 font-medium mb-0.5">CH 2 Location</label>
+          <input id="meta-ch2" type="text" value="" placeholder="Optional location" class="ch-loc-input w-full px-2 py-1 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:border-cyan-500" />
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-500 font-medium mb-0.5">CH 3 Location</label>
+          <input id="meta-ch3" type="text" value="" placeholder="Optional location" class="ch-loc-input w-full px-2 py-1 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:border-cyan-500" />
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-500 font-medium mb-0.5">CH 4 Location</label>
+          <input id="meta-ch4" type="text" value="" placeholder="Optional location" class="ch-loc-input w-full px-2 py-1 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:border-cyan-500" />
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-500 font-medium mb-0.5">CH 5 Location</label>
+          <input id="meta-ch5" type="text" value="" placeholder="Optional location" class="ch-loc-input w-full px-2 py-1 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:border-cyan-500" />
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-500 font-medium mb-0.5">CH 6 Location</label>
+          <input id="meta-ch6" type="text" value="" placeholder="Optional location" class="ch-loc-input w-full px-2 py-1 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:border-cyan-500" />
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-500 font-medium mb-0.5">CH 7 Location</label>
+          <input id="meta-ch7" type="text" value="" placeholder="Optional location" class="ch-loc-input w-full px-2 py-1 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:border-cyan-500" />
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-500 font-medium mb-0.5">CH 8 Location</label>
+          <input id="meta-ch8" type="text" value="" placeholder="Optional location" class="ch-loc-input w-full px-2 py-1 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:border-cyan-500" />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Full-Screen Adaptive Diagnostic Workspace -->
+  <main id="main-cockpit" class="flex-1 min-h-0 flex flex-col lg:flex-row gap-2.5 p-2.5 overflow-y-auto lg:overflow-hidden">
+
+    <!-- Left Channel Layers Panel -->
+    <aside id="channel-sidebar" class="no-print w-full lg:w-[272px] xl:w-[290px] shrink-0 bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col min-h-0 max-h-[260px] lg:max-h-none overflow-hidden">
+      <div class="shrink-0 px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-1.5">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <i data-lucide="layers" class="w-4 h-4 text-cyan-600 shrink-0"></i>
+          <h2 class="text-xs font-bold text-slate-800 truncate">Channel Layers</h2>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button id="btn-show-all-channels" type="button" title="Re-select and display all loaded channel files" class="hidden text-[10px] font-semibold px-1.5 py-0.5 rounded bg-cyan-50 hover:bg-cyan-100 text-cyan-700 border border-cyan-200 transition">
+            Show All
+          </button>
+          <span id="loaded-files-count" class="text-[10px] font-mono-num px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-semibold shrink-0">
+            0 Channels
+          </span>
+        </div>
+      </div>
+
+      <!-- Drag-and-Drop Upload Zone -->
+      <div id="drop-zone" class="shrink-0 m-2.5 p-2.5 border-2 border-dashed border-slate-300 hover:border-cyan-500 rounded-lg text-center transition cursor-pointer bg-slate-50/70">
+        <div class="flex flex-col items-center justify-center gap-0.5 text-slate-500">
+          <i data-lucide="upload-cloud" class="w-4 h-4 text-cyan-600"></i>
+          <span class="text-[11px] font-semibold text-slate-700">Drag &amp; drop AIRVIB .TXT files here</span>
+          <span class="text-[10px] text-slate-400">Auto-sorted by CH1–CH8 with distinct colors</span>
+        </div>
+      </div>
+
+      <!-- Channel Toggle & Baseline List -->
+      <div id="channel-layers-list" class="flex-1 min-h-0 overflow-y-auto px-2.5 pb-2.5 space-y-1.5"></div>
+    </aside>
+
+    <!-- Right Main Spectrum Analysis Panel (2D SVG / 3D Waterfall) -->
+    <section id="spectrum-deck" class="flex-1 min-w-0 min-h-[460px] lg:min-h-0 bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col overflow-hidden">
+
+      <!-- Primary Chart Toolbar -->
+      <div class="no-print shrink-0 px-3 py-1.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <!-- Left: 2D Vector Spectrum / 3D Waterfall View Switcher -->
+        <div class="flex items-center gap-2">
+          <div class="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 shadow-2xs" role="tablist" aria-label="Spectrum View Mode">
+            <button id="btn-mode-2d" type="button" data-view-mode="2d" role="tab" aria-selected="true" title="2D Vector Spectrum (scroll to zoom · drag to pan · click peak for 0.5X-full harmonics)" class="view-mode-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold bg-slate-900 text-white shadow-2xs transition">
+              <i data-lucide="line-chart" class="w-3.5 h-3.5"></i>
+              <span>2D Vector Spectrum</span>
+            </button>
+            <button id="btn-mode-3d" type="button" data-view-mode="3d" role="tab" aria-selected="false" title="3D Waterfall (left-drag to orbit · scroll to zoom · right-drag to pan · click surface for harmonics)" class="view-mode-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition">
+              <i data-lucide="box" class="w-3.5 h-3.5"></i>
+              <span>3D Waterfall</span>
+            </button>
+          </div>
+
+          <!-- 3D Camera Presets (visible in 3D mode) -->
+          <div id="camera-presets-group" class="hidden inline-flex rounded-lg border border-cyan-200 bg-cyan-50/60 overflow-hidden">
+            <button type="button" data-cam-preset="iso" class="cam-preset-btn px-2 py-1 text-[11px] font-bold bg-cyan-600 text-white border-r border-cyan-200 transition">Isometric</button>
+            <button type="button" data-cam-preset="front" class="cam-preset-btn px-2 py-1 text-[11px] font-medium text-cyan-800 hover:bg-cyan-100 border-r border-cyan-200 transition">Front Overlay</button>
+            <button type="button" data-cam-preset="top" class="cam-preset-btn px-2 py-1 text-[11px] font-medium text-cyan-800 hover:bg-cyan-100 transition">Top View</button>
+          </div>
+        </div>
+
+        <!-- Right: High-Pass Filter, Y-Axis Scale, Clear Harmonics, Export -->
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <label class="inline-flex items-center gap-1 bg-white border border-slate-300 rounded-lg px-2 py-1 text-[11px] text-slate-700" title="Optionally filter out ultra-low-frequency accelerometer integration noise">
+            <span>High-Pass:</span>
+            <select id="highpass-select" class="font-mono-num font-semibold text-slate-900 bg-transparent focus:outline-none">
+              <option value="0" selected>Off</option>
+              <option value="100">&gt; 100</option>
+              <option value="150">&gt; 150</option>
+              <option value="300">&gt; 300</option>
+            </select>
+          </label>
+
+          <label class="inline-flex items-center gap-1 bg-white border border-slate-300 rounded-lg px-2 py-1 text-[11px] text-slate-700">
+            <span>Y-Axis:</span>
+            <select id="ymax-select" class="font-mono-num font-semibold text-slate-900 bg-transparent focus:outline-none">
+              <option value="auto" selected>Auto</option>
+              <option value="1.0">1.0</option>
+              <option value="2.5">2.5</option>
+              <option value="6.0">6.0</option>
+              <option value="16.0">16.0</option>
+            </select>
+          </label>
+
+          <button id="btn-clear-harmonics" type="button" class="px-2 py-1 rounded-lg border border-orange-300 bg-orange-50 hover:bg-orange-100 text-orange-700 text-[11px] font-semibold transition">
+            Clear Harmonics
+          </button>
+
+          <div class="inline-flex rounded-lg border border-slate-300 bg-white overflow-hidden">
+            <button id="btn-export-svg" type="button" title="Download lossless 2D vector SVG spectrum" class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">SVG</button>
+            <button id="btn-export-png" type="button" title="Download high-resolution PNG image (2D >= 2400px width)" class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 transition">PNG</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Extended Frequency Band Toolbar (RPM presets + custom range, synced with 2D/3D and 3D Top-10 peaks) -->
+      <div class="no-print shrink-0 px-3 py-1 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-slate-500 font-semibold shrink-0">Band (RPM):</span>
+          <div id="zoom-preset-group" class="inline-flex flex-wrap rounded-lg border border-slate-300 bg-white overflow-hidden">
+            <button type="button" data-zoom-preset="full" class="zoom-preset-btn px-2 py-0.5 font-semibold bg-cyan-50 text-cyan-700 hover:bg-slate-100 border-r border-slate-200 transition">Full Band</button>
+            <button type="button" data-zoom-preset="0-1k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">0–1k</button>
+            <button type="button" data-zoom-preset="0-2k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">0–2k</button>
+            <button type="button" data-zoom-preset="0-6k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">0–6k</button>
+            <button type="button" data-zoom-preset="0-12k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">0–12k</button>
+            <button type="button" data-zoom-preset="0-30k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">0–30k</button>
+            <button type="button" data-zoom-preset="0-60k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">0–60k</button>
+            <button type="button" data-zoom-preset="1k-6k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">1k–6k</button>
+            <button type="button" data-zoom-preset="6k-24k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 transition">6k–24k</button>
+          </div>
+
+          <div class="inline-flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-lg px-1.5 py-0.5">
+            <span class="text-slate-500">Custom:</span>
+            <input id="custom-rpm-min" type="number" min="0" step="100" placeholder="Min" class="no-spinner w-14 px-1.5 py-0.5 bg-white border border-slate-200 rounded font-mono-num text-[11px] text-slate-800 focus:outline-none focus:border-cyan-500" />
+            <span class="text-slate-400">–</span>
+            <input id="custom-rpm-max" type="number" min="1" step="100" placeholder="Max" class="no-spinner w-16 px-1.5 py-0.5 bg-white border border-slate-200 rounded font-mono-num text-[11px] text-slate-800 focus:outline-none focus:border-cyan-500" />
+            <button id="btn-apply-custom-rpm" type="button" class="px-2 py-0.5 rounded bg-cyan-600 hover:bg-cyan-500 text-white font-semibold transition">Apply</button>
+          </div>
+        </div>
+
+        <span id="active-range-badge" class="font-mono-num text-[10px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200 shrink-0">
+          Range: 0 – 6,000 RPM
+        </span>
+      </div>
+
+      <!-- Fixed Cursor Readout & Locked Harmonic Status Bar -->
+      <div class="no-print shrink-0 px-3 py-1 bg-slate-900 text-slate-100 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num min-h-[32px]">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <span><span class="text-slate-400 font-sans text-[11px]">Cursor Freq: </span><strong id="hud-rpm" class="text-cyan-400">---</strong> RPM</span>
+          <span id="hud-harmonic-badge" class="hidden text-[11px] px-2 py-0.5 rounded bg-orange-500/20 border border-orange-400/40 text-orange-200"></span>
+        </div>
+        <div id="hud-channels" class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px]">
+          <span class="text-slate-400 font-sans">Import AIRVIB .TXT files</span>
+        </div>
+      </div>
+
+      <!-- Main Viewport Container (shared full-area stage for 2D SVG & 3D WebGL) -->
+      <div id="viewport-stage" class="relative flex-1 min-h-0 w-full spectrum-canvas-bg overflow-hidden">
+
+        <!-- 2D D3.js Lossless Vector Spectrum Container (default; forced on A4 print) -->
+        <div id="chart-wrapper" class="relative w-full h-full spectrum-canvas-bg select-none overflow-hidden">
+          <svg id="spectrum-svg" class="w-full h-full block" preserveAspectRatio="xMidYMid meet" shape-rendering="geometricPrecision"></svg>
+        </div>
+
+        <!-- 3D Three.js Multi-Channel Ribbon Waterfall Container (hidden by default & on A4 print) -->
+        <div id="chart-3d-wrapper" class="no-print hidden relative w-full h-full spectrum-canvas-bg select-none overflow-hidden">
+          <div id="chart-3d-canvas-host" class="w-full h-full"></div>
+          <!-- 3D WebGL Fallback Overlay -->
+          <div id="webgl-fallback" class="hidden absolute inset-0 flex items-center justify-center p-6 bg-slate-50/95 z-10">
+            <div class="bg-white border border-rose-200 rounded-xl px-5 py-4 shadow-sm max-w-md text-center">
+              <h3 class="text-sm font-bold text-rose-700 mb-1">Unable to Start 3D WebGL View</h3>
+              <p id="webgl-fallback-reason" class="text-xs text-slate-600 leading-relaxed">The browser could not load Three.js or WebGL hardware acceleration is disabled. Switch back to "2D Vector Spectrum" to continue.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Empty / Cleared Chart Guidance Overlay -->
+        <div id="empty-chart-placeholder" class="no-print pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center p-6 z-10">
+          <div class="bg-white/95 border border-slate-200 rounded-2xl px-6 py-5 shadow-sm max-w-md">
+            <div class="w-10 h-10 rounded-full bg-cyan-50 text-cyan-600 flex items-center justify-center mx-auto mb-2.5 border border-cyan-100">
+              <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+            </div>
+            <h3 id="empty-placeholder-title" class="text-sm font-bold text-slate-800 mb-1">Waiting for AIRVIB® Spectrum Data</h3>
+            <p id="empty-placeholder-desc" class="text-xs text-slate-500 leading-relaxed">
+              Click <strong>Import .TXT</strong> in the top-right corner or drag and drop multiple <code class="font-mono-num text-cyan-700">.TXT</code> files into the left upload area. Data renders by default as a lossless <strong>2D Vector Spectrum</strong>, and you can switch to the <strong>3D Waterfall</strong> view anytime to inspect multi-channel spatial distribution.
+            </p>
+          </div>
+        </div>
+
+        <!-- Shared 2D / 3D Collision-Avoiding Floating Tooltip -->
+        <div id="floating-tooltip" class="no-print pointer-events-none hidden absolute z-20 bg-slate-900/95 backdrop-blur-xs text-white rounded-lg px-3 py-2 shadow-xl border border-slate-700 text-xs font-mono-num min-w-[210px] max-w-[330px]">
+          <div class="flex items-center justify-between gap-3 border-b border-slate-700 pb-1 mb-1">
+            <span id="tt-header-label" class="text-slate-400 text-[11px] font-sans">Frequency</span>
+            <span class="text-cyan-400 font-bold"><span id="tt-rpm">0</span> RPM</span>
+          </div>
+          <div id="tt-values" class="space-y-1 text-[11px]"></div>
+        </div>
+      </div>
+
+      <!-- Print-only: Harmonic Summary, Channel Legend & Sign-Off Block -->
+      <div id="print-harmonic-summary" class="print-only hidden px-2.5 py-1.5 mt-1.5 rounded border border-orange-300 bg-orange-50 text-[9.5px] font-mono-num text-orange-900"></div>
+
+      <section class="print-only hidden print-card bg-white">
+        <div class="text-[9.5px] font-bold text-slate-800 mb-1">Channel Legend &amp; Peak Amplitude Summary (Active Range)</div>
+        <div id="print-channel-legend" class="grid grid-cols-2 gap-x-4 gap-y-1 text-[9px] text-slate-700"></div>
+      </section>
+
+      <section class="print-only hidden print-card bg-white">
+        <div class="text-[9.5px] font-bold text-slate-800 mb-0.5">Maintenance Actions &amp; Inspection Remarks:</div>
+        <div class="h-8 border-b border-dashed border-slate-300 mb-2"></div>
+        <div class="grid grid-cols-3 gap-4 text-[9.5px] text-slate-700 pt-0.5">
+          <div>Technician Signature: __________________</div>
+          <div>QA Inspector Signature: __________________</div>
+          <div>Release Sign-Off (A&amp;P / IA): __________________</div>
+        </div>
+      </section>
+
+    </section>
+  </main>
+
+  <script>
+    /**
+     * 0. Client-side offline-safe HTML entity escaping helper (XSS protection)
+     */
+    function escapeHTML(value) {
+      if (value === null || value === undefined) return '';
+      return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    /**
+     * 1. High-contrast industrial palette (shared CHANNEL_COLORS for 2D vector SVG & 3D waterfall ribbons)
+     */
+    const CHANNEL_COLORS = [
+      '#00bcd4', // CH1 Electric Cyan
+      '#2563eb', // CH2 Royal Blue
+      '#e11d48', // CH3 Rose Red
+      '#10b981', // CH4 Emerald Green
+      '#8b5cf6', // CH5 Violet
+      '#f59e0b', // CH6 Amber Gold
+      '#0f172a', // CH7 Deep Slate Black
+      '#ec4899'  // CH8 Magenta
+    ];
+
+    /**
+     * Highlighted channel text colors for dark Tooltip / HUD backgrounds (ensures CH1-CH8 readability)
+     */
+    const TOOLTIP_HIGHLIGHT_MAP = {
+      '#00bcd4': '#22d3ee',
+      '#2563eb': '#60a5fa',
+      '#e11d48': '#fb7185',
+      '#10b981': '#34d399',
+      '#8b5cf6': '#c4b5fd',
+      '#f59e0b': '#fbbf24',
+      '#0f172a': '#f8fafc',
+      '#ec4899': '#f472b6'
+    };
+
+    function getHighlightTextColor(hexColor) {
+      const key = String(hexColor || '').toLowerCase();
+      return TOOLTIP_HIGHLIGHT_MAP[key] || hexColor || '#38bdf8';
+    }
+
+    /**
+     * Extended frequency band quick presets (RPM)
+     */
+    const FREQUENCY_PRESETS = [
+      { key: 'full', label: 'Full Band', min: 0, max: null },
+      { key: '0-1k', label: '0–1k', min: 0, max: 1000 },
+      { key: '0-2k', label: '0–2k', min: 0, max: 2000 },
+      { key: '0-6k', label: '0–6k', min: 0, max: 6000 },
+      { key: '0-12k', label: '0–12k', min: 0, max: 12000 },
+      { key: '0-30k', label: '0–30k', min: 0, max: 30000 },
+      { key: '0-60k', label: '0–60k', min: 0, max: 60000 },
+      { key: '1k-6k', label: '1k–6k', min: 1000, max: 6000 },
+      { key: '6k-24k', label: '6k–24k', min: 6000, max: 24000 }
+    ];
+
+    /**
+     * 2. Global application state (initialized empty, defaults to 2D vector view)
+     */
+    const state = {
+      viewMode: '2d', // '2d' | '3d'
+      datasets: [],
+      baselineDatasetId: null,
+      highpassRpm: 0,
+      yMaxMode: 'auto',
+      selectedPeak: null, // { rpm, ips, channelLabel, color }
+      currentZoomTransform: d3.zoomIdentity,
+      visibleRpmDomain: null, // [minRpm, maxRpm] synced range for 2D & 3D
+      activeZoomPreset: 'full',
+      sidebarCollapsed: false,
+      workorderOpen: false,
+      isPrinting: false
+    };
+
+    /**
+     * 3. Physics & numerical utilities (3-point parabolic sub-bin interpolation + dynamic full-span harmonics)
+     */
+    function interpolateSubBinPeak(points, idx) {
+      const pt = points[idx];
+      if (!pt) return { rpm: 0, ips: 0 };
+      if (idx <= 0 || idx >= points.length - 1) {
+        return { rpm: pt.rpm, ips: pt.ips };
+      }
+      const yL = points[idx - 1].ips;
+      const yC = pt.ips;
+      const yR = points[idx + 1].ips;
+      const denom = yL - 2 * yC + yR;
+      if (yC > yL && yC >= yR && Math.abs(denom) > 1e-9) {
+        const delta = Math.max(-0.5, Math.min(0.5, (0.5 * (yL - yR)) / denom));
+        const binStep = points.length > 1 ? (points[1].rpm - points[0].rpm) : 0;
+        const trueRpm = Math.max(0, pt.rpm + delta * binStep);
+        const trueIps = Math.max(yC, yC - 0.25 * (yL - yR) * delta);
+        return { rpm: trueRpm, ips: trueIps };
+      }
+      return { rpm: pt.rpm, ips: pt.ips };
+    }
+
+    function getMaxDomainRpm() {
+      const visibleDatasets = state.datasets.filter(d => d.visible);
+      if (visibleDatasets.length > 0) {
+        return Math.max(...visibleDatasets.map(d => d.maxRpm));
+      }
+      if (state.datasets.length > 0) {
+        return Math.max(...state.datasets.map(d => d.maxRpm));
+      }
+      return 6000;
+    }
+
+    function getActiveVisibleRpmRange() {
+      const maxDomainRpm = getMaxDomainRpm();
+      if (Array.isArray(state.visibleRpmDomain) && state.visibleRpmDomain.length === 2) {
+        const minRpm = Math.max(0, Math.min(state.visibleRpmDomain[0], maxDomainRpm - 1));
+        const maxRpm = Math.max(minRpm + 1, Math.min(state.visibleRpmDomain[1], maxDomainRpm));
+        return [minRpm, maxRpm];
+      }
+      return [0, maxDomainRpm];
+    }
+
+    function computeEffectiveMaxIps(visibleDatasets, xMinVis, xMaxVis) {
+      if (state.yMaxMode !== 'auto') {
+        return Math.max(0.05, parseFloat(state.yMaxMode) || 1.0);
+      }
+      let maxIps = 0.35;
+      visibleDatasets.forEach(ds => {
+        for (let i = 0; i < ds.points.length; i++) {
+          const pt = ds.points[i];
+          if (pt.rpm >= Math.max(state.highpassRpm, xMinVis) && pt.rpm <= xMaxVis) {
+            if (pt.ips > maxIps) maxIps = pt.ips;
+          }
+        }
+      });
+      return maxIps * 1.18;
+    }
+
+    /**
+     * Extract top N peaks per channel within [xMinVis, xMaxVis] (sorted descending with min-separation suppression)
+     */
+    function extractTopPeaksInWindow(ds, xMinVis, xMaxVis, limit = 10) {
+      const pts = ds.points;
+      if (!pts || pts.length < 3) return [];
+
+      const effMin = Math.max(state.highpassRpm, xMinVis);
+      const spanX = Math.max(1, xMaxVis - xMinVis);
+      if (effMin >= xMaxVis) return [];
+
+      const candidates = [];
+      for (let i = 1; i < pts.length - 1; i++) {
+        const pt = pts[i];
+        if (pt.rpm < effMin || pt.rpm > xMaxVis) continue;
+        if (pt.ips <= 1e-6) continue;
+        if (pt.ips > pts[i - 1].ips && pt.ips >= pts[i + 1].ips) {
+          const interp = interpolateSubBinPeak(pts, i);
+          if (interp.rpm >= effMin && interp.rpm <= xMaxVis && interp.ips > 1e-6) {
+            candidates.push({ rpm: interp.rpm, ips: interp.ips });
+          }
+        }
+      }
+
+      if (candidates.length === 0) return [];
+      candidates.sort((a, b) => b.ips - a.ips);
+
+      const primarySep = Math.max(ds.binStep * 2.5, spanX * 0.015);
+      const fallbackSep = Math.max(ds.binStep * 1.9, 1e-6);
+      const selected = [];
+      const usedIdx = new Set();
+
+      // Pass 1: prioritize well-separated main peaks to avoid sidelobes occupying ranks
+      for (let i = 0; i < candidates.length && selected.length < limit; i++) {
+        const cand = candidates[i];
+        if (selected.every(p => Math.abs(cand.rpm - p.rpm) >= primarySep)) {
+          selected.push(cand);
+          usedIdx.add(i);
+        }
+      }
+
+      // Pass 2: if under limit, relax spacing to fill remaining genuine local maxima
+      if (selected.length < limit) {
+        for (let i = 0; i < candidates.length && selected.length < limit; i++) {
+          if (usedIdx.has(i)) continue;
+          const cand = candidates[i];
+          if (selected.every(p => Math.abs(cand.rpm - p.rpm) >= fallbackSep)) {
+            selected.push(cand);
+            usedIdx.add(i);
+          }
+        }
+      }
+
+      selected.sort((a, b) => b.ips - a.ips);
+      return selected.map((pk, idx) => ({
+        rank: idx + 1,
+        rpm: pk.rpm,
+        ips: pk.ips
+      }));
+    }
+
+    /**
+     * Dynamically compute harmonic orders from 0.5X up to the chart upper bound (maxDomainRpm)
+     */
+    function getDynamicHarmonicOrders(baseRpm, maxDomainRpm) {
+      if (!baseRpm || baseRpm <= 0) return [0.5, 1];
+      const maxFullOrder = Math.floor(maxDomainRpm / baseRpm);
+      const cappedMaxOrder = Math.min(Math.max(maxFullOrder, 1), 150);
+      const orders = [];
+      if (baseRpm * 0.5 <= maxDomainRpm) {
+        orders.push(0.5);
+      }
+      for (let o = 1; o <= cappedMaxOrder; o++) {
+        orders.push(o);
+      }
+      return orders;
+    }
+
+    function getChannelLocationName(chNum) {
+      const inputEl = document.getElementById(`meta-ch${chNum}`);
+      if (inputEl && inputEl.value.trim()) {
+        return inputEl.value.trim();
+      }
+      return '';
+    }
+
+    function updateHarmonicHudBadge() {
+      const badge = document.getElementById('hud-harmonic-badge');
+      if (!badge) return;
+      const visibleDatasets = state.datasets.filter(d => d.visible);
+      if (!state.selectedPeak || visibleDatasets.length === 0) {
+        badge.classList.add('hidden');
+        badge.textContent = '';
+        return;
+      }
+      const pk = state.selectedPeak;
+      const maxDomainRpm = getMaxDomainRpm();
+      const orders = pk.rpm > 0 ? getDynamicHarmonicOrders(pk.rpm, maxDomainRpm) : [1];
+      const highestOrder = orders[orders.length - 1];
+      const capSuffix = (pk.rpm > 0 && Math.floor(maxDomainRpm / pk.rpm) > 150) ? ' (Cap 150X)' : '';
+      badge.textContent = `Locked Harmonic: ${Math.round(pk.rpm).toLocaleString()} RPM (${pk.ips.toFixed(4)} IPS) · ${orders[0]}X–${highestOrder}X${capSuffix}`;
+      badge.classList.remove('hidden');
+    }
+
+    function updateWorkorderBadge() {
+      const badge = document.getElementById('workorder-badge');
+      if (!badge) return;
+      const regVal = (document.getElementById('meta-reg')?.value || '').trim();
+      if (regVal) {
+        badge.textContent = regVal;
+        badge.classList.remove('hidden');
+      } else {
+        badge.textContent = '';
+        badge.classList.add('hidden');
+      }
+    }
+
+    /**
+     * Update frequency preset button enabled/active states and custom Min-Max inputs
+     */
+    function updateZoomPresetUI() {
+      const domainMax = getMaxDomainRpm();
+      const hasData = state.datasets.length > 0;
+      const [rMin, rMax] = getActiveVisibleRpmRange();
+
+      document.querySelectorAll('.zoom-preset-btn').forEach(btn => {
+        const key = btn.dataset.zoomPreset;
+        const preset = FREQUENCY_PRESETS.find(p => p.key === key);
+        if (!preset) return;
+
+        let enabled = true;
+        let disabledReason = '';
+        if (hasData && preset.key !== 'full') {
+          if (preset.min === 0 && preset.max !== null) {
+            if (domainMax < preset.max) {
+              enabled = false;
+              disabledReason = `Exceeds loaded file max range (${Math.round(domainMax).toLocaleString()} RPM)`;
+            }
+          } else if (preset.min > 0 && domainMax <= preset.min) {
+            enabled = false;
+            disabledReason = `Above loaded file max range (${Math.round(domainMax).toLocaleString()} RPM)`;
+          }
+        }
+
+        btn.disabled = !enabled;
+        btn.title = enabled
+          ? (preset.max === null ? `Show full band 0 – ${Math.round(domainMax).toLocaleString()} RPM` : `Show ${preset.min.toLocaleString()} – ${Math.min(preset.max, hasData ? domainMax : preset.max).toLocaleString()} RPM`)
+          : disabledReason;
+
+        const isActive = enabled && state.activeZoomPreset === key;
+        btn.classList.toggle('bg-cyan-50', isActive);
+        btn.classList.toggle('text-cyan-700', isActive);
+        btn.classList.toggle('font-semibold', isActive);
+        btn.classList.toggle('text-slate-700', !isActive && enabled);
+        btn.classList.toggle('font-medium', !isActive);
+        btn.classList.toggle('opacity-40', !enabled);
+        btn.classList.toggle('cursor-not-allowed', !enabled);
+        btn.classList.toggle('text-slate-400', !enabled);
+        btn.classList.toggle('hover:bg-slate-100', enabled);
+      });
+
+      const minInput = document.getElementById('custom-rpm-min');
+      const maxInput = document.getElementById('custom-rpm-max');
+      const rangeBadge = document.getElementById('active-range-badge');
+
+      if (minInput && document.activeElement !== minInput) {
+        minInput.value = Math.round(rMin);
+      }
+      if (maxInput && document.activeElement !== maxInput) {
+        maxInput.value = Math.round(rMax);
+      }
+      if (rangeBadge) {
+        rangeBadge.textContent = `Range: ${Math.round(rMin).toLocaleString()} – ${Math.round(rMax).toLocaleString()} RPM`;
+      }
+    }
+
+    function applyRpmWindow(rawMin, rawMax, presetKey = null, animate2D = true) {
+      const domainMax = getMaxDomainRpm();
+      const minSpan = Math.max(10, domainMax / 100);
+      let targetMin = Math.max(0, Math.min(rawMin, domainMax - minSpan));
+      let targetMax = Math.max(targetMin + minSpan, Math.min(rawMax, domainMax));
+
+      if (presetKey === 'full' || (targetMin <= 0.5 && targetMax >= domainMax - 0.5)) {
+        targetMin = 0;
+        targetMax = domainMax;
+        state.visibleRpmDomain = null;
+        state.activeZoomPreset = 'full';
+      } else {
+        state.visibleRpmDomain = [targetMin, targetMax];
+        state.activeZoomPreset = presetKey;
+      }
+
+      const span = Math.max(1, targetMax - targetMin);
+      const scaleK = Math.min(100, Math.max(1, domainMax / span));
+      const wrapper = document.getElementById('chart-wrapper');
+      const fallbackW = wrapper && wrapper.clientWidth >= 60 ? wrapper.clientWidth : 900;
+      const innerW = Math.max(100, (xScaleOrig ? xScaleOrig.range()[1] : fallbackW - margin.left - margin.right));
+      const baseScale = d3.scaleLinear().domain([0, domainMax]).range([0, innerW]);
+      const tx = state.visibleRpmDomain ? -baseScale(targetMin) * scaleK : 0;
+      const newTransform = d3.zoomIdentity.translate(tx, 0).scale(scaleK);
+      state.currentZoomTransform = newTransform;
+
+      updateZoomPresetUI();
+
+      if (state.viewMode === '2d' && gMain && zoomBehavior) {
+        const overlaySel = gMain.select('.interaction-overlay').interrupt();
+        if (animate2D) {
+          overlaySel.transition().duration(260).call(zoomBehavior.transform, newTransform);
+        } else {
+          isSyncingZoom = true;
+          overlaySel.call(zoomBehavior.transform, newTransform);
+          isSyncingZoom = false;
+          updateChart2D();
+        }
+      } else {
+        rebuild3DScene();
+      }
+    }
+
+    /**
+     * 4. AIRVIB® .TXT file parser (supports UTF-8 / UTF-16, multi-resolution bins, and comma-formatted numbers)
+     */
+    function decodeAirvibBuffer(arrayBuffer) {
+      const bytes = new Uint8Array(arrayBuffer);
+      let encoding = 'utf-8';
+      if (bytes.length >= 2) {
+        if (bytes[0] === 0xFF && bytes[1] === 0xFE) {
+          encoding = 'utf-16le';
+        } else if (bytes[0] === 0xFE && bytes[1] === 0xFF) {
+          encoding = 'utf-16be';
+        }
+      }
+      try {
+        return new TextDecoder(encoding).decode(bytes);
+      } catch (e) {
+        return new TextDecoder('utf-8').decode(bytes);
+      }
+    }
+
+    function parseAirvibTxt(rawText, fileName) {
+      if (typeof rawText !== 'string' || !rawText.trim()) return [];
+      const cleanedText = rawText.replace(/\uFEFF/g, '').replace(/\u0000/g, '');
+      const lines = cleanedText.split(/\r?\n/);
+
+      let currentDateTime = '';
+      let currentMaxRpm = 6000;
+      let currentDeclaredBins = null;
+
+      const parsedChannels = [];
+      let currentBlock = null;
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+
+        if (/DATE\s+AND\s+TIME\s*:/i.test(line)) {
+          currentDateTime = line.replace(/^.*?DATE\s+AND\s+TIME\s*:\s*/i, '').trim();
+          if (currentBlock) currentBlock.dateTime = currentDateTime;
+          continue;
+        }
+        if (/FREQUENCY\s*:/i.test(line)) {
+          const normalizedFreqLine = line.replace(/,/g, '');
+          const match = normalizedFreqLine.match(/0\s*-\s*(\d+)/);
+          if (match) {
+            const parsedMax = parseInt(match[1], 10);
+            if (!isNaN(parsedMax) && parsedMax > 0) {
+              currentMaxRpm = parsedMax;
+              if (currentBlock && currentBlock.values.length === 0) {
+                currentBlock.maxRpm = currentMaxRpm;
+              }
+            }
+          }
+          continue;
+        }
+        if (/(?:LINES|SAMPLES|BINS)\s*:/i.test(line)) {
+          const binMatch = line.replace(/,/g, '').match(/(?:LINES|SAMPLES|BINS)\s*:\s*(\d+)/i);
+          if (binMatch) {
+            const parsedBins = parseInt(binMatch[1], 10);
+            if (!isNaN(parsedBins) && parsedBins > 0) {
+              currentDeclaredBins = parsedBins;
+              if (currentBlock && currentBlock.values.length === 0) {
+                currentBlock.declaredBins = currentDeclaredBins;
+              }
+            }
+          }
+          continue;
+        }
+
+        const headerMatch =
+          line.match(/^\[\s*MEASURE\s*:?\s*(\d+).*?CH\s*:?\s*(\d+)\s*\]/i) ||
+          line.match(/^\[\s*VIB\s*CH\s*:?\s*(\d+)\s*\]/i) ||
+          line.match(/^\[\s*CH\s*:?\s*(\d+)\s*\]/i);
+
+        if (headerMatch) {
+          if (currentBlock && currentBlock.values.length > 0) {
+            parsedChannels.push(currentBlock);
+          }
+          const measureNum = headerMatch.length >= 3 ? parseInt(headerMatch[1], 10) : 1;
+          const channelNum = headerMatch.length >= 3 ? parseInt(headerMatch[2], 10) : parseInt(headerMatch[1], 10);
+          currentBlock = {
+            measure: measureNum || 1,
+            channel: channelNum || 1,
+            dateTime: currentDateTime,
+            maxRpm: currentMaxRpm,
+            declaredBins: currentDeclaredBins,
+            values: []
+          };
+          continue;
+        }
+
+        const numericToken = line.replace(',', '.');
+        if (/^[+-]?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(numericToken)) {
+          const num = parseFloat(numericToken);
+          if (Number.isFinite(num)) {
+            if (!currentBlock) {
+              currentBlock = {
+                measure: 1,
+                channel: 1,
+                dateTime: currentDateTime,
+                maxRpm: currentMaxRpm,
+                declaredBins: currentDeclaredBins,
+                values: []
+              };
+            }
+            currentBlock.values.push(Math.max(0, num));
+          }
+        }
+      }
+      if (currentBlock && currentBlock.values.length > 0) {
+        parsedChannels.push(currentBlock);
+      }
+
+      return parsedChannels.map((ch) => {
+        const actualBinCount = ch.declaredBins && ch.declaredBins > 0
+          ? ch.declaredBins
+          : (ch.values.length > 0 ? ch.values.length : 800);
+        const binStep = ch.maxRpm / actualBinCount;
+
+        const points = [];
+        const len = Math.min(ch.values.length, actualBinCount);
+        for (let idx = 0; idx < len; idx++) {
+          points.push({
+            bin: idx,
+            rpm: idx * binStep,
+            ips: ch.values[idx]
+          });
+        }
+        const cleanName = fileName.replace(/\.txt$/i, '');
+        return {
+          id: `${cleanName}_M${ch.measure}_CH${ch.channel}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          fileName,
+          cleanName,
+          measure: ch.measure,
+          label: `${cleanName} · CH${ch.channel} (0-${ch.maxRpm / 1000}k)`,
+          dateTime: ch.dateTime,
+          maxRpm: ch.maxRpm,
+          binCount: actualBinCount,
+          binStep,
+          channel: ch.channel,
+          visible: true,
+          color: CHANNEL_COLORS[(Math.max(1, ch.channel) - 1) % CHANNEL_COLORS.length],
+          points
+        };
+      });
+    }
+
+    function sortDatasetsByChannel() {
+      state.datasets.sort((a, b) => {
+        if (a.channel !== b.channel) return a.channel - b.channel;
+        if (a.measure !== b.measure) return a.measure - b.measure;
+        return a.cleanName.localeCompare(b.cleanName, undefined, { numeric: true });
+      });
+    }
+
+    function assignDistinctChannelColor(channelNum, usedColorsSet) {
+      const preferredColor = CHANNEL_COLORS[(Math.max(1, channelNum) - 1) % CHANNEL_COLORS.length];
+      if (!usedColorsSet.has(preferredColor)) {
+        usedColorsSet.add(preferredColor);
+        return preferredColor;
+      }
+      const unused = CHANNEL_COLORS.find(c => !usedColorsSet.has(c));
+      const chosen = unused || preferredColor;
+      usedColorsSet.add(chosen);
+      return chosen;
+    }
+
+    /**
+     * 5. Render channel layers list (ordered CH1-CH8, with visibility toggle, baseline flag & delete action)
+     */
+    function renderChannelLayers() {
+      const container = document.getElementById('channel-layers-list');
+      const countBadge = document.getElementById('loaded-files-count');
+      const showAllBtn = document.getElementById('btn-show-all-channels');
+      if (!container || !countBadge) return;
+
+      sortDatasetsByChannel();
+
+      if (state.baselineDatasetId && !state.datasets.some(d => d.id === state.baselineDatasetId)) {
+        state.baselineDatasetId = null;
+      }
+
+      const totalCount = state.datasets.length;
+      const visibleCount = state.datasets.filter(d => d.visible).length;
+
+      if (totalCount === 0) {
+        countBadge.textContent = '0 Channels';
+      } else if (visibleCount === totalCount) {
+        countBadge.textContent = `${totalCount} ${totalCount === 1 ? 'Channel' : 'Channels'}`;
+      } else {
+        countBadge.textContent = `${visibleCount}/${totalCount} Visible`;
+      }
+
+      if (showAllBtn) {
+        showAllBtn.classList.toggle('hidden', !(totalCount > 0 && visibleCount < totalCount));
+      }
+
+      if (totalCount === 0) {
+        container.innerHTML = `<div class="text-center text-xs text-slate-400 py-4">No spectrum files loaded</div>`;
+        return;
+      }
+
+      const showBaselineBtn = totalCount >= 2;
+
+      container.innerHTML = state.datasets.map(ds => {
+        const locName = getChannelLocationName(ds.channel);
+        const safeId = escapeHTML(ds.id);
+        const safeFileName = escapeHTML(ds.fileName);
+        const safeDateTime = escapeHTML(ds.dateTime);
+        const safeLocName = escapeHTML(locName);
+        const safeColor = escapeHTML(ds.color);
+        const isBaseline = state.baselineDatasetId === ds.id;
+
+        return `
+          <div class="p-2 rounded-lg border transition ${
+            isBaseline
+              ? 'bg-amber-50/40 border-amber-400 shadow-2xs'
+              : ds.visible
+                ? 'bg-white border-slate-300 shadow-2xs'
+                : 'bg-slate-50 border-slate-200 opacity-60'
+          }">
+            <div class="flex items-start justify-between gap-1.5">
+              <label class="flex items-start gap-2 cursor-pointer flex-1 min-w-0">
+                <input type="checkbox" data-toggle-ds="${safeId}" ${ds.visible ? 'checked' : ''} class="mt-0.5 rounded text-cyan-600 focus:ring-0 shrink-0" />
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 mt-1 border border-white shadow-2xs" style="background-color: ${safeColor}"></span>
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1">
+                    <span class="text-[10px] font-mono-num font-bold px-1.5 py-0.2 rounded bg-slate-800 text-white">CH${ds.channel}</span>
+                    ${isBaseline ? '<span class="text-[9.5px] font-semibold px-1 py-0.2 rounded bg-amber-500 text-white">Baseline</span>' : ''}
+                    <span class="text-[10px] font-mono-num text-cyan-800 bg-cyan-50 px-1 rounded border border-cyan-200">0–${ds.maxRpm / 1000}k</span>
+                  </div>
+                  <div class="text-[11px] font-semibold text-slate-900 break-all mt-0.5 leading-snug">${safeFileName}</div>
+                  <div class="text-[10px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-1.5">
+                    ${safeLocName ? `<span class="font-medium text-slate-700">${safeLocName}</span><span>·</span>` : ''}
+                    <span class="font-mono-num">${ds.binCount} Bins</span>
+                    ${safeDateTime ? `<span class="font-mono-num text-slate-400">${safeDateTime}</span>` : ''}
+                  </div>
+                </div>
+              </label>
+              <div class="flex flex-col items-end gap-1 shrink-0">
+                <button type="button" data-remove-ds="${safeId}" class="text-slate-400 hover:text-rose-600 p-0.5 rounded hover:bg-rose-50 transition" title="Remove this channel">
+                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                </button>
+                ${showBaselineBtn ? `
+                  <button type="button" data-baseline-ds="${safeId}" class="px-1.5 py-0.5 rounded text-[9.5px] font-semibold border transition ${
+                    isBaseline
+                      ? 'bg-amber-500 text-white border-amber-600'
+                      : 'bg-slate-100 hover:bg-amber-50 text-slate-600 hover:text-amber-700 border-slate-200'
+                  }" title="Set as pre-maintenance baseline curve (dashed line in 2D)">
+                    ${isBaseline ? 'Clear' : 'Baseline'}
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      if (window.lucide) {
+        lucide.createIcons();
+      }
+
+      container.querySelectorAll('[data-toggle-ds]').forEach(cb => {
+        cb.addEventListener('change', (e) => {
+          const ds = state.datasets.find(d => d.id === e.target.dataset.toggleDs);
+          if (ds) ds.visible = e.target.checked;
+          renderChannelLayers();
+          updateZoomPresetUI();
+          syncActiveViews();
+        });
+      });
+
+      container.querySelectorAll('[data-baseline-ds]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.baselineDs;
+          state.baselineDatasetId = state.baselineDatasetId === id ? null : id;
+          renderChannelLayers();
+          syncActiveViews();
+        });
+      });
+
+      container.querySelectorAll('[data-remove-ds]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const removedId = btn.dataset.removeDs;
+          state.datasets = state.datasets.filter(d => d.id !== removedId);
+          if (state.baselineDatasetId === removedId) {
+            state.baselineDatasetId = null;
+          }
+          renderChannelLayers();
+          updateZoomPresetUI();
+          syncActiveViews();
+        });
+      });
+    }
+
+    /**
+     * 6. D3.js v7 high-precision 2D lossless vector spectrum engine (0.5X-full harmonics & alert markers)
+     */
+    let svg, gMain, gGrid, gAxes, gCurves, gAlertMarkers, gHarmonics, gCursor, xAxisLabelEl;
+    let xScaleOrig, xScaleCurr, yScale, zoomBehavior;
+    let isSyncingZoom = false;
+    let hoverRafId = null;
+    let latestHoverCoords = null;
+    const margin = { top: 44, right: 24, bottom: 42, left: 56 };
+
+    function initChart2D(overrideW = null, overrideH = null) {
+      const wrapper = document.getElementById('chart-wrapper');
+      if (!wrapper) return;
+      const width = overrideW !== null ? overrideW : wrapper.clientWidth;
+      const height = overrideH !== null ? overrideH : wrapper.clientHeight;
+      if (width < 60 || height < 60) return;
+
+      const innerW = Math.max(100, width - margin.left - margin.right);
+      const innerH = Math.max(100, height - margin.top - margin.bottom);
+
+      svg = d3.select('#spectrum-svg')
+        .attr('viewBox', `0 0 ${width} ${height}`)
+        .attr('preserveAspectRatio', 'xMidYMid meet')
+        .attr('shape-rendering', 'geometricPrecision');
+
+      svg.selectAll('*').remove();
+
+      svg.append('defs')
+        .append('clipPath')
+        .attr('id', 'spectrum-clip')
+        .append('rect')
+        .attr('width', innerW)
+        .attr('height', innerH);
+
+      gMain = svg.append('g')
+        .attr('transform', `translate(${margin.left},${margin.top})`);
+
+      gGrid = gMain.append('g').attr('class', 'grid-layer');
+      gAxes = gMain.append('g').attr('class', 'axes-layer');
+      gCurves = gMain.append('g').attr('class', 'curves-layer').attr('clip-path', 'url(#spectrum-clip)');
+      gAlertMarkers = gMain.append('g').attr('class', 'alert-markers-layer').attr('clip-path', 'url(#spectrum-clip)');
+      gHarmonics = gMain.append('g').attr('class', 'harmonics-layer').attr('clip-path', 'url(#spectrum-clip)');
+      gCursor = gMain.append('g').attr('class', 'cursor-layer').attr('clip-path', 'url(#spectrum-clip)').style('display', 'none');
+
+      gCursor.append('line')
+        .attr('class', 'cursor-v-line')
+        .attr('y1', 0)
+        .attr('y2', innerH)
+        .attr('stroke', '#64748b')
+        .attr('stroke-width', 1)
+        .attr('stroke-dasharray', '3,3');
+
+      gMain.append('text')
+        .attr('x', 0)
+        .attr('y', -22)
+        .attr('fill', '#334155')
+        .attr('font-size', '11px')
+        .attr('font-weight', '700')
+        .text('Amplitude (IPS)');
+
+      xAxisLabelEl = gMain.append('text')
+        .attr('x', innerW)
+        .attr('y', innerH + 34)
+        .attr('text-anchor', 'end')
+        .attr('fill', '#334155')
+        .attr('font-size', '11px')
+        .attr('font-weight', '700')
+        .text('Frequency (RPM)');
+
+      const overlay = gMain.append('rect')
+        .attr('class', 'interaction-overlay')
+        .attr('width', innerW)
+        .attr('height', innerH)
+        .attr('fill', 'transparent')
+        .style('cursor', 'crosshair');
+
+      const maxDomainRpm = getMaxDomainRpm();
+      const baseScaleForResize = d3.scaleLinear().domain([0, maxDomainRpm]).range([0, innerW]);
+
+      if (Array.isArray(state.visibleRpmDomain) && state.visibleRpmDomain.length === 2) {
+        const [clampedMin, clampedMax] = getActiveVisibleRpmRange();
+        const span = Math.max(1, clampedMax - clampedMin);
+        const k = Math.min(100, Math.max(1, maxDomainRpm / span));
+        const tx = -baseScaleForResize(clampedMin) * k;
+        state.currentZoomTransform = d3.zoomIdentity.translate(tx, 0).scale(k);
+      }
+
+      zoomBehavior = d3.zoom()
+        .scaleExtent([1, 100])
+        .clickDistance(10)
+        .translateExtent([[0, 0], [innerW, innerH]])
+        .extent([[0, 0], [innerW, innerH]])
+        .on('zoom', (event) => {
+          if (isSyncingZoom) return;
+          state.currentZoomTransform = event.transform;
+          if (event.sourceEvent) {
+            state.activeZoomPreset = null;
+          }
+          if (xScaleOrig) {
+            const dom = event.transform.rescaleX(xScaleOrig).domain();
+            const isFullSpan = dom[0] <= 0.5 && dom[1] >= getMaxDomainRpm() - 0.5;
+            state.visibleRpmDomain = isFullSpan ? null : dom;
+            if (isFullSpan) state.activeZoomPreset = 'full';
+            updateZoomPresetUI();
+          }
+          updateChart2D();
+        });
+
+      overlay.call(zoomBehavior);
+
+      if (state.currentZoomTransform && state.currentZoomTransform !== d3.zoomIdentity) {
+        isSyncingZoom = true;
+        overlay.call(zoomBehavior.transform, state.currentZoomTransform);
+        isSyncingZoom = false;
+      }
+
+      overlay.on('mousemove', function(event) {
+        latestHoverCoords = d3.pointer(event);
+        if (hoverRafId === null) {
+          hoverRafId = requestAnimationFrame(() => {
+            hoverRafId = null;
+            if (latestHoverCoords) {
+              handleChartHover2D(latestHoverCoords[0], latestHoverCoords[1], innerW, innerH);
+            }
+          });
+        }
+      });
+
+      overlay.on('mouseleave', () => {
+        latestHoverCoords = null;
+        if (hoverRafId !== null) {
+          cancelAnimationFrame(hoverRafId);
+          hoverRafId = null;
+        }
+        gCursor.style('display', 'none');
+        document.getElementById('floating-tooltip').classList.add('hidden');
+      });
+
+      overlay.on('click', function(event) {
+        if (event.defaultPrevented) return;
+        const [mx, my] = d3.pointer(event);
+        handlePeakClick2D(mx, my);
+      });
+
+      updateChart2D(width, height);
+    }
+
+    function updateChart2D(overrideW = null, overrideH = null) {
+      const wrapper = document.getElementById('chart-wrapper');
+      if (!wrapper || !gMain) return;
+      const vb = (svg ? (svg.attr('viewBox') || '') : '').split(/\s+/).map(Number);
+      const fallbackW = vb.length === 4 && vb[2] >= 60 ? vb[2] : wrapper.clientWidth;
+      const fallbackH = vb.length === 4 && vb[3] >= 60 ? vb[3] : wrapper.clientHeight;
+      const width = overrideW !== null ? overrideW : (wrapper.clientWidth >= 60 ? wrapper.clientWidth : fallbackW);
+      const height = overrideH !== null ? overrideH : (wrapper.clientHeight >= 60 ? wrapper.clientHeight : fallbackH);
+      if (width < 60 || height < 60) return;
+
+      const innerW = Math.max(100, width - margin.left - margin.right);
+      const innerH = Math.max(100, height - margin.top - margin.bottom);
+
+      const visibleDatasets = state.datasets.filter(d => d.visible);
+      const maxDomainRpm = getMaxDomainRpm();
+
+      xScaleOrig = d3.scaleLinear().domain([0, maxDomainRpm]).range([0, innerW]);
+      xScaleCurr = state.currentZoomTransform.rescaleX(xScaleOrig);
+
+      const [xMinVis, xMaxVis] = xScaleCurr.domain();
+      const maxIps = computeEffectiveMaxIps(visibleDatasets, xMinVis, xMaxVis);
+      yScale = d3.scaleLinear().domain([0, maxIps]).range([innerH, 0]);
+
+      gGrid.selectAll('*').remove();
+      gAxes.selectAll('*').remove();
+
+      const rawTicks = d3.ticks(xMinVis, xMaxVis, Math.max(6, Math.min(12, Math.floor(innerW / 85))))
+        .map(v => Math.round(v))
+        .filter(v => v >= 0);
+      const xTickValues = Array.from(new Set(rawTicks)).filter(v => v >= xMinVis && v <= xMaxVis);
+
+      const xAxis = d3.axisBottom(xScaleCurr).tickValues(xTickValues).tickFormat(d => `${Math.round(d)}`);
+      const xGridAxis = d3.axisBottom(xScaleCurr).tickValues(xTickValues).tickSize(-innerH).tickFormat('');
+      const yTickCount = Math.max(5, Math.min(9, Math.floor(innerH / 58)));
+      const yAxis = d3.axisLeft(yScale).ticks(yTickCount).tickFormat(d3.format('.2f'));
+
+      gGrid.append('g')
+        .attr('transform', `translate(0,${innerH})`)
+        .call(xGridAxis)
+        .selectAll('line')
+        .attr('stroke', '#e2e8f0')
+        .attr('stroke-dasharray', '2,2');
+
+      gGrid.append('g')
+        .call(d3.axisLeft(yScale).ticks(yTickCount).tickSize(-innerW).tickFormat(''))
+        .selectAll('line')
+        .attr('stroke', '#e2e8f0')
+        .attr('stroke-dasharray', '2,2');
+
+      gGrid.selectAll('.domain').remove();
+
+      gAxes.append('g')
+        .attr('transform', `translate(0,${innerH})`)
+        .call(xAxis)
+        .selectAll('text')
+        .attr('fill', '#475569')
+        .attr('font-family', 'JetBrains Mono, monospace')
+        .attr('font-size', '11px');
+
+      gAxes.append('g')
+        .call(yAxis)
+        .selectAll('text')
+        .attr('fill', '#475569')
+        .attr('font-family', 'JetBrains Mono, monospace')
+        .attr('font-size', '11px');
+
+      gAxes.selectAll('.domain, .tick line').attr('stroke', '#cbd5e1');
+
+      // Horizontal threshold lines: Alert 0.10 IPS and Alarm 0.25 IPS
+      if (0.10 <= maxIps) {
+        const yAlert = yScale(0.10);
+        gGrid.append('line')
+          .attr('x1', 0).attr('x2', innerW)
+          .attr('y1', yAlert).attr('y2', yAlert)
+          .attr('stroke', '#d97706')
+          .attr('stroke-width', 1)
+          .attr('stroke-dasharray', '3,3')
+          .attr('opacity', 0.65);
+
+        gGrid.append('text')
+          .attr('x', innerW - 6)
+          .attr('y', yAlert - 3)
+          .attr('text-anchor', 'end')
+          .attr('fill', '#b45309')
+          .attr('font-size', '9.5px')
+          .attr('font-family', 'JetBrains Mono, monospace')
+          .text('Alert 0.10 IPS');
+      }
+
+      if (0.25 <= maxIps) {
+        const yAlarm = yScale(0.25);
+        gGrid.append('line')
+          .attr('x1', 0).attr('x2', innerW)
+          .attr('y1', yAlarm).attr('y2', yAlarm)
+          .attr('stroke', '#e11d48')
+          .attr('stroke-width', 1.1)
+          .attr('stroke-dasharray', '4,4')
+          .attr('opacity', 0.75);
+
+        gGrid.append('text')
+          .attr('x', innerW - 6)
+          .attr('y', yAlarm - 4)
+          .attr('text-anchor', 'end')
+          .attr('fill', '#e11d48')
+          .attr('font-size', '9.5px')
+          .attr('font-family', 'JetBrains Mono, monospace')
+          .text('Alarm 0.25 IPS');
+      }
+
+      // Draw CH1-CH8 vector curves (baseline channel shown dashed)
+      gCurves.selectAll('*').remove();
+      const lineGen = d3.line()
+        .x(d => xScaleCurr(d.rpm))
+        .y(d => yScale(d.rpm < state.highpassRpm ? 0 : d.ips));
+
+      visibleDatasets.forEach(ds => {
+        const isBaseline = state.baselineDatasetId === ds.id;
+        const path = gCurves.append('path')
+          .datum(ds.points)
+          .attr('fill', 'none')
+          .attr('stroke', ds.color)
+          .attr('stroke-width', isBaseline ? 1.5 : 1.8)
+          .attr('stroke-linejoin', 'round')
+          .attr('stroke-linecap', 'round')
+          .attr('d', lineGen);
+        if (isBaseline) {
+          path.attr('stroke-dasharray', '6,4').attr('opacity', 0.85);
+        }
+      });
+
+      // High-vibration peak markers (Alert >= 0.10 IPS / Alarm > 0.25 IPS) with collision-avoiding labels
+      gAlertMarkers.selectAll('*').remove();
+      const dominantAlerts = [];
+      visibleDatasets.forEach(ds => {
+        for (let i = 1; i < ds.points.length - 1; i++) {
+          const pt = ds.points[i];
+          if (pt.rpm < state.highpassRpm || pt.rpm < xMinVis || pt.rpm > xMaxVis) continue;
+          const prev2Ok = i < 2 ? true : pt.ips > ds.points[i - 2].ips;
+          const next2Ok = i >= ds.points.length - 2 ? true : pt.ips > ds.points[i + 2].ips;
+          if (pt.ips > ds.points[i - 1].ips && pt.ips >= ds.points[i + 1].ips && prev2Ok && next2Ok) {
+            const interp = interpolateSubBinPeak(ds.points, i);
+            if (interp.ips < 0.10) continue;
+            dominantAlerts.push({
+              channel: ds.channel,
+              rpm: interp.rpm,
+              ips: interp.ips,
+              cx: xScaleCurr(interp.rpm),
+              cy: yScale(interp.ips),
+              isAlarm: interp.ips > 0.25
+            });
+          }
+        }
+      });
+
+      dominantAlerts.sort((a, b) => b.ips - a.ips);
+      const topVisualAlerts = dominantAlerts.slice(0, 8);
+      const placedLabelBoxes = [];
+
+      topVisualAlerts.forEach(pk => {
+        if (pk.cx < 0 || pk.cx > innerW || pk.cy < 0 || pk.cy > innerH) return;
+        const badgeColor = pk.isAlarm ? '#e11d48' : '#d97706';
+
+        gAlertMarkers.append('circle')
+          .attr('class', 'peak-pulse-ring')
+          .attr('cx', pk.cx)
+          .attr('cy', pk.cy)
+          .attr('r', 6)
+          .attr('fill', 'none')
+          .attr('stroke', badgeColor)
+          .attr('stroke-width', 2);
+
+        gAlertMarkers.append('circle')
+          .attr('cx', pk.cx)
+          .attr('cy', pk.cy)
+          .attr('r', 3.8)
+          .attr('fill', badgeColor)
+          .attr('stroke', '#ffffff')
+          .attr('stroke-width', 1.4);
+
+        const tagText = `CH${pk.channel} ${Math.round(pk.rpm)}/${pk.ips.toFixed(2)}`;
+        const boxW = tagText.length * 6.1 + 8;
+        const boxH = 14;
+        const candidateOffsets = [
+          { dx: -boxW / 2, dy: -22 },
+          { dx: 8, dy: -16 },
+          { dx: -boxW - 8, dy: -16 },
+          { dx: -boxW / 2, dy: 10 }
+        ];
+
+        let chosenRect = null;
+        for (const off of candidateOffsets) {
+          const rx = Math.min(Math.max(2, pk.cx + off.dx), innerW - boxW - 2);
+          const ry = Math.min(Math.max(4, pk.cy + off.dy), innerH - boxH - 2);
+          const overlaps = placedLabelBoxes.some(b =>
+            !(rx + boxW + 2 < b.x || rx > b.x + b.w + 2 || ry + boxH + 2 < b.y || ry > b.y + b.h + 2)
+          );
+          if (!overlaps) {
+            chosenRect = { x: rx, y: ry, w: boxW, h: boxH };
+            break;
+          }
+        }
+
+        if (chosenRect) {
+          placedLabelBoxes.push(chosenRect);
+          gAlertMarkers.append('rect')
+            .attr('x', chosenRect.x)
+            .attr('y', chosenRect.y)
+            .attr('width', chosenRect.w)
+            .attr('height', chosenRect.h)
+            .attr('rx', 3)
+            .attr('fill', '#ffffff')
+            .attr('fill-opacity', 0.92)
+            .attr('stroke', badgeColor)
+            .attr('stroke-width', 1);
+
+          gAlertMarkers.append('text')
+            .attr('x', chosenRect.x + chosenRect.w / 2)
+            .attr('y', chosenRect.y + 10)
+            .attr('text-anchor', 'middle')
+            .attr('fill', badgeColor)
+            .attr('font-size', '9px')
+            .attr('font-weight', '700')
+            .attr('font-family', 'JetBrains Mono, monospace')
+            .text(tagText);
+        }
+      });
+
+      // Harmonic overlay (0.5X to full span vertical lines with 3-tier anti-overlap labels)
+      gHarmonics.selectAll('*').remove();
+      if (state.selectedPeak && visibleDatasets.length > 0) {
+        const pk = state.selectedPeak;
+        const py = yScale(pk.ips);
+        const px = xScaleCurr(pk.rpm);
+
+        if (py >= 0 && py <= innerH && pk.ips > 0) {
+          gHarmonics.append('line')
+            .attr('x1', 0).attr('x2', innerW)
+            .attr('y1', py).attr('y2', py)
+            .attr('stroke', '#ea580c')
+            .attr('stroke-width', 1.4)
+            .attr('stroke-dasharray', '5,4');
+        }
+
+        const fullOrders = getDynamicHarmonicOrders(pk.rpm, maxDomainRpm);
+        const tierLastX = [-999, -999, -999];
+        const tierY = [11, 22, 33];
+
+        fullOrders.forEach(order => {
+          const hRpm = pk.rpm * order;
+          const hx = xScaleCurr(hRpm);
+          if (hx >= 0 && hx <= innerW) {
+            const isFundamental = order === 1;
+            const isSub = order === 0.5;
+            const strokeColor = isFundamental ? '#dc2626' : isSub ? '#7c3aed' : '#d97706';
+
+            let chosenTier = -1;
+            for (let t = 0; t < 3; t++) {
+              if (hx - tierLastX[t] >= 26) {
+                chosenTier = t;
+                tierLastX[t] = hx;
+                break;
+              }
+            }
+
+            const lineTopY = chosenTier >= 0 ? tierY[chosenTier] + 3 : 12;
+
+            gHarmonics.append('line')
+              .attr('x1', hx).attr('x2', hx)
+              .attr('y1', lineTopY).attr('y2', innerH)
+              .attr('stroke', strokeColor)
+              .attr('stroke-width', isFundamental ? 2 : 1.25)
+              .attr('stroke-dasharray', isFundamental ? '6,3' : '3,3')
+              .attr('opacity', isFundamental ? 0.95 : 0.8);
+
+            if (chosenTier >= 0 || isFundamental || isSub) {
+              const finalY = chosenTier >= 0 ? tierY[chosenTier] : 11;
+              gHarmonics.append('text')
+                .attr('x', hx)
+                .attr('y', finalY)
+                .attr('text-anchor', 'middle')
+                .attr('fill', strokeColor)
+                .attr('stroke', '#fcfaf4')
+                .attr('stroke-width', 3.5)
+                .attr('paint-order', 'stroke')
+                .attr('font-size', '10px')
+                .attr('font-weight', '700')
+                .attr('font-family', 'JetBrains Mono, monospace')
+                .text(`${order}X`);
+            }
+          }
+        });
+
+        if (px >= 0 && px <= innerW && py >= 0 && py <= innerH) {
+          gHarmonics.append('circle')
+            .attr('cx', px)
+            .attr('cy', py)
+            .attr('r', 5)
+            .attr('fill', '#ea580c')
+            .attr('stroke', '#ffffff')
+            .attr('stroke-width', 2);
+        }
+      }
+    }
+
+    function handleChartHover2D(mx, my, innerW, innerH) {
+      if (!xScaleCurr || !yScale) return;
+      const hoverRpm = Math.max(0, xScaleCurr.invert(mx));
+
+      if (gCursor) {
+        gCursor.style('display', null);
+        gCursor.select('.cursor-v-line').attr('x1', mx).attr('x2', mx);
+      }
+
+      document.getElementById('hud-rpm').textContent = Math.round(hoverRpm).toLocaleString();
+
+      const visibleDatasets = state.datasets.filter(d => d.visible);
+      const hudChannelsEl = document.getElementById('hud-channels');
+      const tooltipEl = document.getElementById('floating-tooltip');
+      const ttValuesEl = document.getElementById('tt-values');
+
+      if (visibleDatasets.length === 0) {
+        hudChannelsEl.innerHTML = `<span class="text-slate-400 font-sans">No visible curves</span>`;
+        tooltipEl.classList.add('hidden');
+        gCursor.selectAll('circle.cursor-dot').remove();
+        return;
+      }
+
+      let hudHtml = '';
+      let ttHtml = '';
+      let snappedDisplayRpm = Math.round(hoverRpm);
+      let nearestDotId = null;
+      let minDy = Infinity;
+
+      const activeCursorPoints = visibleDatasets.map((ds, dsIdx) => {
+        const idx = Math.min(ds.points.length - 1, Math.max(0, Math.round(hoverRpm / ds.binStep)));
+        const pt = ds.points[idx];
+        const ipsVal = pt.rpm < state.highpassRpm ? 0 : pt.ips;
+        if (dsIdx === 0) snappedDisplayRpm = Math.round(pt.rpm);
+
+        const cx = xScaleCurr(pt.rpm);
+        const cy = yScale(ipsVal);
+        const dy = Math.abs(cy - my);
+        if (dy < minDy) {
+          minDy = dy;
+          nearestDotId = ds.id;
+        }
+
+        const safeColor = escapeHTML(ds.color);
+        const hiColor = escapeHTML(getHighlightTextColor(ds.color));
+
+        hudHtml += `
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full border border-white/40" style="background-color:${safeColor}"></span>
+            <strong class="font-bold" style="color:${hiColor}">CH${ds.channel}:</strong>
+            <strong class="text-white">${ipsVal.toFixed(4)}</strong>
+          </span>
+        `;
+
+        ttHtml += `
+          <div class="flex items-center justify-between gap-3">
+            <span class="flex items-center gap-1.5 truncate">
+              <span class="w-2 h-2 rounded-full shrink-0 border border-white/40" style="background-color:${safeColor}"></span>
+              <span class="truncate">
+                <strong class="font-bold" style="color:${hiColor}">CH${ds.channel}</strong>
+                <span class="text-slate-400 text-[10px] ml-0.5">(${Math.round(pt.rpm)} RPM)</span>
+              </span>
+            </span>
+            <span class="font-bold text-white shrink-0">${ipsVal.toFixed(4)} IPS</span>
+          </div>
+        `;
+
+        return { id: ds.id, color: ds.color, cx, cy };
+      });
+
+      gCursor.selectAll('circle.cursor-dot')
+        .data(activeCursorPoints, d => d.id)
+        .join('circle')
+        .attr('class', 'cursor-dot')
+        .attr('r', d => (d.id === nearestDotId && minDy <= 28) ? 4.8 : 3.2)
+        .attr('stroke', '#ffffff')
+        .attr('stroke-width', d => (d.id === nearestDotId && minDy <= 28) ? 1.6 : 1.1)
+        .attr('fill', d => d.color)
+        .attr('cx', d => d.cx)
+        .attr('cy', d => d.cy)
+        .style('display', d => (d.cy >= 0 && d.cy <= innerH) ? null : 'none');
+
+      hudChannelsEl.innerHTML = hudHtml;
+      document.getElementById('tt-header-label').textContent = 'Frequency';
+      document.getElementById('tt-rpm').textContent = snappedDisplayRpm.toLocaleString();
+      ttValuesEl.innerHTML = ttHtml;
+      tooltipEl.classList.remove('hidden');
+
+      const ttW = tooltipEl.offsetWidth || 248;
+      const ttH = tooltipEl.offsetHeight || (34 + activeCursorPoints.length * 20);
+      const cursorSvgX = margin.left + mx;
+      const cursorSvgY = margin.top + my;
+      const stageEl = document.getElementById('viewport-stage');
+      const stageW = stageEl ? stageEl.clientWidth : (margin.left + innerW + margin.right);
+      const stageH = stageEl ? stageEl.clientHeight : (margin.top + innerH + margin.bottom);
+
+      let posX = cursorSvgX + 16;
+      if (posX + ttW > stageW - 8) {
+        posX = Math.max(8, cursorSvgX - ttW - 16);
+      }
+
+      const rpmStart = Math.max(0, xScaleCurr.invert(Math.max(0, posX - margin.left)));
+      const rpmEnd = Math.max(rpmStart, xScaleCurr.invert(Math.min(innerW, posX - margin.left + ttW)));
+      let highestWaveY = margin.top + innerH;
+
+      visibleDatasets.forEach(ds => {
+        const iStart = Math.max(0, Math.floor(rpmStart / ds.binStep));
+        const iEnd = Math.min(ds.points.length - 1, Math.ceil(rpmEnd / ds.binStep));
+        for (let i = iStart; i <= iEnd; i++) {
+          const pt = ds.points[i];
+          const val = pt.rpm < state.highpassRpm ? 0 : pt.ips;
+          const wy = margin.top + yScale(val);
+          if (wy < highestWaveY) highestWaveY = wy;
+        }
+      });
+
+      let posY = Math.max(8, Math.min(stageH - ttH - 8, cursorSvgY - ttH / 2));
+      if (posY + ttH > highestWaveY - 12) {
+        posY = Math.max(8, highestWaveY - ttH - 12);
+      }
+
+      tooltipEl.style.left = `${posX}px`;
+      tooltipEl.style.top = `${posY}px`;
+    }
+
+    function handlePeakClick2D(mx, my) {
+      const visibleDatasets = state.datasets.filter(d => d.visible);
+      if (visibleDatasets.length === 0 || !xScaleCurr || !yScale) return;
+
+      const clickRpm = Math.max(0, xScaleCurr.invert(mx));
+      const apexSnapTolRpm = Math.abs(xScaleCurr.invert(mx + 3) - xScaleCurr.invert(mx - 3)) / 2;
+
+      const channelCandidates = [];
+
+      visibleDatasets.forEach((ds) => {
+        if (!ds.points || ds.points.length === 0) return;
+
+        const centerIdx = Math.min(ds.points.length - 1, Math.max(0, Math.round(clickRpm / ds.binStep)));
+        const exactPt = ds.points[centerIdx];
+        const exactIps = exactPt.rpm < state.highpassRpm ? 0 : exactPt.ips;
+        let chosenPt = { rpm: exactPt.rpm, ips: exactIps };
+
+        const minIdx = Math.max(1, Math.floor((clickRpm - apexSnapTolRpm) / ds.binStep));
+        const maxIdx = Math.min(ds.points.length - 2, Math.ceil((clickRpm + apexSnapTolRpm) / ds.binStep));
+
+        let bestApex = null;
+        for (let i = minIdx; i <= maxIdx; i++) {
+          const pt = ds.points[i];
+          if (pt.rpm < state.highpassRpm) continue;
+          if (pt.ips > ds.points[i - 1].ips && pt.ips >= ds.points[i + 1].ips) {
+            const interp = interpolateSubBinPeak(ds.points, i);
+            if (!bestApex || interp.ips > bestApex.ips) {
+              bestApex = interp;
+            }
+          }
+        }
+
+        if (bestApex) chosenPt = bestApex;
+
+        const cx = xScaleCurr(chosenPt.rpm);
+        const cy = yScale(chosenPt.ips);
+        const dy = typeof my === 'number' ? Math.abs(cy - my) : 0;
+        const dist2D = typeof my === 'number' ? Math.hypot(cx - mx, cy - my) : Math.abs(cx - mx);
+
+        channelCandidates.push({
+          rpm: chosenPt.rpm,
+          ips: chosenPt.ips,
+          channelLabel: ds.label,
+          color: ds.color,
+          dy,
+          dist2D
+        });
+      });
+
+      const nearCurveCandidates = channelCandidates.filter(c => c.dy <= 28);
+      if (nearCurveCandidates.length > 0) {
+        nearCurveCandidates.sort((a, b) => a.dist2D - b.dist2D);
+        const picked = nearCurveCandidates[0];
+        state.selectedPeak = {
+          rpm: picked.rpm,
+          ips: picked.ips,
+          channelLabel: picked.channelLabel,
+          color: picked.color
+        };
+        updateHarmonicHudBadge();
+        updateChart2D();
+        return;
+      }
+
+      if (channelCandidates.length > 0) {
+        channelCandidates.sort((a, b) => b.ips - a.ips);
+        const fallback = channelCandidates[0];
+        state.selectedPeak = {
+          rpm: fallback.rpm,
+          ips: fallback.ips,
+          channelLabel: fallback.channelLabel,
+          color: fallback.color
+        };
+        updateHarmonicHudBadge();
+        updateChart2D();
+      }
+    }
+
+    /**
+     * 7. Three.js independent vertical-ribbon 3D multi-channel waterfall engine
+     *    (includes cross-channel dynamic dashed guide line and pulsing Top-10 peak halos)
+     */
+    const WORLD_W = 160;
+    const WORLD_H = 54;
+    const REF_CAM_DIST = 215;
+
+    const threeState = {
+      initialized: false,
+      failed: false,
+      renderer: null,
+      scene: null,
+      camera: null,
+      controls: null,
+      dataGroup: null,
+      floorMesh: null,
+      cursorLine: null,
+      cursorDotsGroup: null,
+      cursorDotsPool: [],
+      sharedSphereGeo: null,
+      sharedPeakHaloTex: null,
+      sharedPeakCoreMat: null,
+      sharedPeakLabelTexMap: {},
+      peakMarkers: [], // [{ core, halo, label, phase }]
+      raycaster: null,
+      pointerNdc: null,
+      ribbonMeshes: [],
+      channelInfos: [], // [{ ds, zPos }]
+      rafId: null,
+      activePreset: 'iso',
+      cameraTween: null,
+      lastXMin: 0,
+      lastXMax: 6000,
+      lastMaxIps: 1.0,
+      lastWorldD: 60,
+      pointerDownPos: null
+    };
+
+    function get3DDistScale() {
+      if (!threeState.initialized || !threeState.camera || !threeState.controls) return 1;
+      const dist = threeState.camera.position.distanceTo(threeState.controls.target);
+      return Math.max(0.45, Math.min(1.35, dist / REF_CAM_DIST));
+    }
+
+    function disposeObject3D(root) {
+      if (!root) return;
+      root.traverse(obj => {
+        if (obj.geometry && !obj.isSprite && !(obj.userData && obj.userData.sharedGeometry)) {
+          obj.geometry.dispose();
+        }
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach(m => {
+            if (m.userData && m.userData.sharedMaterial) return;
+            if (m.map && !(m.userData && m.userData.sharedTexture)) {
+              m.map.dispose();
+            }
+            m.dispose();
+          });
+        }
+      });
+    }
+
+    function ensurePeakSharedAssets() {
+      if (!threeState.sharedSphereGeo) {
+        threeState.sharedSphereGeo = new THREE.SphereGeometry(1, 14, 14);
+      }
+
+      if (!threeState.sharedPeakCoreMat) {
+        threeState.sharedPeakCoreMat = new THREE.MeshBasicMaterial({
+          color: 0xef4444,
+          depthTest: false
+        });
+        threeState.sharedPeakCoreMat.userData = { sharedMaterial: true };
+      }
+
+      if (!threeState.sharedPeakHaloTex) {
+        const size = 128;
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext('2d');
+        const cx = size / 2;
+        const cy = size / 2;
+
+        // Soft red halo + crisp pulsing ring (NormalBlending for high contrast on warm cream background)
+        const grad = ctx.createRadialGradient(cx, cy, 8, cx, cy, size * 0.48);
+        grad.addColorStop(0, 'rgba(239, 68, 68, 0.90)');
+        grad.addColorStop(0.32, 'rgba(239, 68, 68, 0.50)');
+        grad.addColorStop(0.68, 'rgba(220, 38, 38, 0.16)');
+        grad.addColorStop(1, 'rgba(220, 38, 38, 0.0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, size * 0.29, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(220, 38, 38, 0.92)';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.needsUpdate = true;
+        threeState.sharedPeakHaloTex = tex;
+      }
+
+      for (let rank = 1; rank <= 10; rank++) {
+        if (!threeState.sharedPeakLabelTexMap[rank]) {
+          const canvas = document.createElement('canvas');
+          canvas.width = 76;
+          canvas.height = 56;
+          const ctx = canvas.getContext('2d');
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.font = 'bold 38px "JetBrains Mono", "Inter", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = 8;
+          ctx.strokeStyle = 'rgba(252, 250, 244, 0.96)';
+          ctx.strokeText(String(rank), canvas.width / 2, canvas.height - 6);
+          ctx.fillStyle = '#b91c1c';
+          ctx.fillText(String(rank), canvas.width / 2, canvas.height - 6);
+
+          const tex = new THREE.CanvasTexture(canvas);
+          tex.minFilter = THREE.LinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.needsUpdate = true;
+          threeState.sharedPeakLabelTexMap[rank] = tex;
+        }
+      }
+    }
+
+    function createTextSprite(text, options = {}) {
+      const {
+        font = 'bold 28px "JetBrains Mono", monospace',
+        color = '#334155',
+        bgColor = null,
+        borderColor = null,
+        paddingX = 12,
+        paddingY = 6,
+        scaleFactor = 0.09,
+        radius = 8
+      } = options;
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      ctx.font = font;
+      const metrics = ctx.measureText(text);
+      const textW = Math.ceil(metrics.width);
+      const fontMatch = font.match(/(\d+)px/);
+      const fontSize = fontMatch ? parseInt(fontMatch[1], 10) : 28;
+      const textH = Math.ceil(fontSize * 1.25);
+
+      canvas.width = Math.max(16, textW + paddingX * 2);
+      canvas.height = Math.max(16, textH + paddingY * 2);
+
+      if (bgColor || borderColor) {
+        const w = canvas.width - 2;
+        const h = canvas.height - 2;
+        const x = 1;
+        const y = 1;
+        const r = Math.min(radius, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+        if (bgColor) {
+          ctx.fillStyle = bgColor;
+          ctx.fill();
+        }
+        if (borderColor) {
+          ctx.strokeStyle = borderColor;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+      }
+
+      ctx.font = font;
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 1);
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.minFilter = THREE.LinearFilter;
+      texture.magFilter = THREE.LinearFilter;
+      texture.needsUpdate = true;
+
+      const mat = new THREE.SpriteMaterial({
+        map: texture,
+        transparent: true,
+        depthWrite: false
+      });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(canvas.width * scaleFactor, canvas.height * scaleFactor, 1);
+      return sprite;
+    }
+
+    function hide3DCursor() {
+      if (threeState.cursorLine) threeState.cursorLine.visible = false;
+      threeState.cursorDotsPool.forEach(entry => {
+        entry.group.visible = false;
+      });
+    }
+
+    function getCursorDotPoolEntry(idx) {
+      if (idx < threeState.cursorDotsPool.length) {
+        return threeState.cursorDotsPool[idx];
+      }
+      const group = new THREE.Group();
+      group.visible = false;
+
+      const rimMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        depthTest: false
+      });
+      const rim = new THREE.Mesh(threeState.sharedSphereGeo, rimMat);
+      rim.userData = { sharedGeometry: true };
+      rim.renderOrder = 54;
+
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: 0x0f172a,
+        depthTest: false
+      });
+      const core = new THREE.Mesh(threeState.sharedSphereGeo, coreMat);
+      core.userData = { sharedGeometry: true };
+      core.renderOrder = 55;
+
+      group.add(rim);
+      group.add(core);
+      threeState.cursorDotsGroup.add(group);
+
+      const entry = { group, rim, core, isPrimary: false };
+      threeState.cursorDotsPool.push(entry);
+      return entry;
+    }
+
+    function update3DCursorDotScales() {
+      const ds = get3DDistScale();
+      threeState.cursorDotsPool.forEach(entry => {
+        if (!entry.group.visible) return;
+        const coreR = (entry.isPrimary ? 0.50 : 0.36) * ds;
+        const rimR = coreR * 1.32;
+        entry.core.scale.setScalar(coreR);
+        entry.rim.scale.setScalar(rimR);
+      });
+    }
+
+    function update3DPeakPulseAndScales(now) {
+      if (threeState.peakMarkers.length === 0) return;
+      const distScale = get3DDistScale();
+      const coreR = 0.48 * distScale;
+      const labelW = 3.25 * distScale;
+      const labelH = 2.40 * distScale;
+
+      for (let i = 0; i < threeState.peakMarkers.length; i++) {
+        const entry = threeState.peakMarkers[i];
+        entry.core.scale.setScalar(coreR);
+        entry.label.scale.set(labelW, labelH, 1);
+
+        // Smooth pulsing animation for red halo
+        const pulse = 0.5 + 0.5 * Math.sin(now * 0.0062 + entry.phase);
+        const haloSize = (1.55 + pulse * 1.45) * distScale;
+        entry.halo.scale.set(haloSize, haloSize, 1);
+        entry.halo.material.opacity = 0.36 + 0.60 * (1 - pulse * 0.52);
+      }
+    }
+
+    function getCameraPresetPose(preset) {
+      const halfD = threeState.lastWorldD / 2;
+      if (preset === 'front') {
+        return {
+          pos: new THREE.Vector3(0, WORLD_H * 0.48, Math.max(190, halfD + 150)),
+          target: new THREE.Vector3(0, WORLD_H * 0.42, 0)
+        };
+      }
+      if (preset === 'top') {
+        return {
+          pos: new THREE.Vector3(0, 196, Math.max(24, halfD * 0.45)),
+          target: new THREE.Vector3(0, 0, 0)
+        };
+      }
+      return {
+        pos: new THREE.Vector3(96, 68, Math.max(150, halfD + 108)),
+        target: new THREE.Vector3(0, WORLD_H * 0.28, 0)
+      };
+    }
+
+    function applyCameraPreset(preset, immediate = false) {
+      threeState.activePreset = preset;
+      document.querySelectorAll('.cam-preset-btn').forEach(btn => {
+        const active = btn.dataset.camPreset === preset;
+        btn.classList.toggle('bg-cyan-600', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('font-bold', active);
+        btn.classList.toggle('text-cyan-800', !active);
+        btn.classList.toggle('hover:bg-cyan-100', !active);
+      });
+
+      if (!threeState.initialized) return;
+      const pose = getCameraPresetPose(preset);
+      if (immediate) {
+        threeState.cameraTween = null;
+        threeState.camera.position.copy(pose.pos);
+        threeState.controls.target.copy(pose.target);
+        threeState.controls.update();
+      } else {
+        threeState.cameraTween = {
+          startPos: threeState.camera.position.clone(),
+          endPos: pose.pos,
+          startTarget: threeState.controls.target.clone(),
+          endTarget: pose.target,
+          startTime: performance.now(),
+          duration: 420
+        };
+      }
+    }
+
+    function showWebGLFallback(msg) {
+      threeState.failed = true;
+      const fallback = document.getElementById('webgl-fallback');
+      const reason = document.getElementById('webgl-fallback-reason');
+      if (reason) reason.textContent = msg;
+      if (fallback) fallback.classList.remove('hidden');
+    }
+
+    function ensure3DInitialized() {
+      if (threeState.initialized || threeState.failed) return !threeState.failed;
+      if (typeof THREE === 'undefined' || typeof THREE.OrbitControls === 'undefined') {
+        showWebGLFallback('Failed to load Three.js or OrbitControls CDN. Check your network connection or switch back to "2D Vector Spectrum".');
+        return false;
+      }
+
+      const host = document.getElementById('chart-3d-canvas-host');
+      if (!host) return false;
+
+      try {
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setClearColor(0xfcfaf4, 1);
+
+        const w = Math.max(200, host.clientWidth || 800);
+        const h = Math.max(200, host.clientHeight || 480);
+        renderer.setSize(w, h, false);
+        host.innerHTML = '';
+        host.appendChild(renderer.domElement);
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xfcfaf4);
+
+        const camera = new THREE.PerspectiveCamera(38, w / h, 1, 1200);
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.08;
+        controls.screenSpacePanning = true;
+        controls.maxPolarAngle = Math.PI * 0.495;
+        controls.minPolarAngle = 0.04;
+        controls.minDistance = 42;
+        controls.maxDistance = 460;
+        controls.addEventListener('start', () => {
+          threeState.cameraTween = null;
+        });
+
+        const dataGroup = new THREE.Group();
+        scene.add(dataGroup);
+
+        ensurePeakSharedAssets();
+
+        // Single dynamic dashed guide line spanning channels and back wall
+        const cursorGeo = new THREE.BufferGeometry();
+        cursorGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+        const cursorMat = new THREE.LineDashedMaterial({
+          color: 0x0f172a,
+          dashSize: 2.0,
+          gapSize: 1.4,
+          transparent: true,
+          opacity: 0.85,
+          depthTest: false
+        });
+        const cursorLine = new THREE.Line(cursorGeo, cursorMat);
+        cursorLine.visible = false;
+        cursorLine.renderOrder = 50;
+        cursorLine.frustumCulled = false;
+        scene.add(cursorLine);
+
+        // Pooled cross-channel cursor dot group
+        const cursorDotsGroup = new THREE.Group();
+        scene.add(cursorDotsGroup);
+
+        threeState.renderer = renderer;
+        threeState.scene = scene;
+        threeState.camera = camera;
+        threeState.controls = controls;
+        threeState.dataGroup = dataGroup;
+        threeState.cursorLine = cursorLine;
+        threeState.cursorDotsGroup = cursorDotsGroup;
+        threeState.raycaster = new THREE.Raycaster();
+        threeState.pointerNdc = new THREE.Vector2();
+        threeState.initialized = true;
+
+        applyCameraPreset('iso', true);
+
+        const dom = renderer.domElement;
+        dom.addEventListener('pointerdown', (e) => {
+          threeState.pointerDownPos = { x: e.clientX, y: e.clientY };
+        });
+
+        let move3DRaf = null;
+        let last3DEvent = null;
+        dom.addEventListener('pointermove', (e) => {
+          if (state.viewMode !== '3d' || state.isPrinting) return;
+          last3DEvent = e;
+          if (move3DRaf === null) {
+            move3DRaf = requestAnimationFrame(() => {
+              move3DRaf = null;
+              if (last3DEvent && state.viewMode === '3d' && !state.isPrinting) {
+                handle3DPointerMove(last3DEvent);
+              }
+            });
+          }
+        });
+
+        dom.addEventListener('pointerleave', () => {
+          hide3DCursor();
+          document.getElementById('floating-tooltip').classList.add('hidden');
+        });
+
+        dom.addEventListener('pointerup', (e) => {
+          if (!threeState.pointerDownPos) return;
+          const dist = Math.hypot(e.clientX - threeState.pointerDownPos.x, e.clientY - threeState.pointerDownPos.y);
+          threeState.pointerDownPos = null;
+          if (dist < 6 && state.viewMode === '3d') {
+            handle3DClick(e);
+          }
+        });
+
+        dom.addEventListener('webglcontextlost', (e) => {
+          e.preventDefault();
+          stop3DLoop();
+        });
+
+        return true;
+      } catch (err) {
+        console.error('WebGL initialization failed:', err);
+        showWebGLFallback('Unable to create a WebGL rendering context in this browser. Switch back to "2D Vector Spectrum" to continue.');
+        return false;
+      }
+    }
+
+    /**
+     * Extract boundary-interpolated samples for a channel within [xMinVis, xMaxVis]
+     */
+    function extractWindowedRibbonSamples(ds, xMinVis, xMaxVis) {
+      const pts = ds.points;
+      if (!pts || pts.length < 2) return [];
+      const dsMax = pts[pts.length - 1].rpm;
+      if (xMinVis >= dsMax || xMaxVis <= 0) return [];
+
+      const safeIps = (p) => (p.rpm < state.highpassRpm ? 0 : p.ips);
+      const raw = [];
+
+      const clampLeft = Math.max(0, xMinVis);
+      const clampRight = Math.min(dsMax, xMaxVis);
+
+      // Left boundary interpolation
+      if (clampLeft > 0) {
+        const rightIdx = Math.min(pts.length - 1, Math.ceil(clampLeft / ds.binStep));
+        const leftIdx = Math.max(0, rightIdx - 1);
+        const pL = pts[leftIdx];
+        const pR = pts[rightIdx];
+        const t = pR.rpm > pL.rpm ? (clampLeft - pL.rpm) / (pR.rpm - pL.rpm) : 0;
+        const interpVal = clampLeft < state.highpassRpm ? 0 : safeIps(pL) + (safeIps(pR) - safeIps(pL)) * t;
+        raw.push({ rpm: clampLeft, ips: Math.max(0, interpVal) });
+      }
+
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        if (p.rpm > clampLeft && p.rpm < clampRight) {
+          raw.push({ rpm: p.rpm, ips: safeIps(p) });
+        } else if (i === 0 && clampLeft === 0) {
+          raw.push({ rpm: p.rpm, ips: safeIps(p) });
+        }
+      }
+
+      // Right boundary interpolation
+      if (clampRight > clampLeft) {
+        const rightIdx = Math.min(pts.length - 1, Math.ceil(clampRight / ds.binStep));
+        const leftIdx = Math.max(0, rightIdx - 1);
+        const pL = pts[leftIdx];
+        const pR = pts[rightIdx];
+        const t = pR.rpm > pL.rpm ? (clampRight - pL.rpm) / (pR.rpm - pL.rpm) : 0;
+        const interpVal = clampRight < state.highpassRpm ? 0 : safeIps(pL) + (safeIps(pR) - safeIps(pL)) * t;
+        raw.push({ rpm: clampRight, ips: Math.max(0, interpVal) });
+      }
+
+      if (raw.length < 2) return [];
+      const MAX_RIBBON_PTS = 1024;
+      if (raw.length <= MAX_RIBBON_PTS) return raw;
+
+      const out = [raw[0]];
+      const step = (raw.length - 2) / (MAX_RIBBON_PTS - 2);
+      for (let b = 0; b < MAX_RIBBON_PTS - 2; b++) {
+        const s = 1 + Math.floor(b * step);
+        const e = Math.min(raw.length - 1, 1 + Math.floor((b + 1) * step));
+        let best = raw[s];
+        for (let k = s + 1; k < e; k++) {
+          if (raw[k].ips > best.ips) best = raw[k];
+        }
+        out.push(best);
+      }
+      out.push(raw[raw.length - 1]);
+      return out;
+    }
+
+    function rebuild3DScene() {
+      if (!ensure3DInitialized()) return;
+      ensurePeakSharedAssets();
+
+      const { dataGroup } = threeState;
+
+      disposeObject3D(dataGroup);
+      while (dataGroup.children.length > 0) {
+        dataGroup.remove(dataGroup.children[0]);
+      }
+      threeState.ribbonMeshes = [];
+      threeState.channelInfos = [];
+      threeState.peakMarkers = [];
+      threeState.floorMesh = null;
+      hide3DCursor();
+
+      const visibleDatasets = state.datasets.filter(d => d.visible);
+      const [xMinVis, xMaxVis] = getActiveVisibleRpmRange();
+      const spanX = Math.max(1, xMaxVis - xMinVis);
+      const maxIps = computeEffectiveMaxIps(visibleDatasets, xMinVis, xMaxVis);
+
+      const channelCount = visibleDatasets.length;
+      const worldD = channelCount <= 1 ? 42 : Math.max(54, Math.min(118, (channelCount - 1) * 16 + 22));
+      const zHalf = worldD / 2;
+      const zFront = channelCount <= 1 ? 0 : zHalf - 8;
+      const zBack = channelCount <= 1 ? 0 : -zHalf + 8;
+
+      threeState.lastXMin = xMinVis;
+      threeState.lastXMax = xMaxVis;
+      threeState.lastMaxIps = maxIps;
+      threeState.lastWorldD = worldD;
+
+      const mapX = (rpm) => ((rpm - xMinVis) / spanX - 0.5) * WORLD_W;
+      const mapY = (ips) => Math.max(0, Math.min(WORLD_H * 1.15, (ips / maxIps) * WORLD_H));
+
+      // Floor plane (also used for cross-channel cursor raycasting)
+      const floorGeo = new THREE.PlaneGeometry(WORLD_W, worldD);
+      const floorMat = new THREE.MeshBasicMaterial({ color: 0xf4f1e8, side: THREE.DoubleSide });
+      const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+      floorMesh.rotation.x = -Math.PI / 2;
+      floorMesh.position.y = -0.15;
+      floorMesh.renderOrder = 0;
+      dataGroup.add(floorMesh);
+      threeState.floorMesh = floorMesh;
+
+      // X / Z floor frame & grid lines
+      const gridMat = new THREE.LineBasicMaterial({ color: 0xcbd5e1 });
+      const backGridMat = new THREE.LineBasicMaterial({ color: 0xe2e8f0 });
+      const edgeMat = new THREE.LineBasicMaterial({ color: 0x64748b });
+      const framePts = [
+        new THREE.Vector3(-WORLD_W / 2, 0, zHalf),
+        new THREE.Vector3(WORLD_W / 2, 0, zHalf),
+        new THREE.Vector3(WORLD_W / 2, 0, -zHalf),
+        new THREE.Vector3(-WORLD_W / 2, 0, -zHalf),
+        new THREE.Vector3(-WORLD_W / 2, 0, zHalf)
+      ];
+      dataGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(framePts), edgeMat));
+
+      // X-axis (Frequency RPM) grid lines & tick labels
+      const xTicks = Array.from(new Set(d3.ticks(xMinVis, xMaxVis, 6).map(v => Math.round(v)).filter(v => v >= xMinVis && v <= xMaxVis)));
+      xTicks.forEach(rpmTick => {
+        const tx = mapX(rpmTick);
+        dataGroup.add(new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(tx, 0, -zHalf),
+            new THREE.Vector3(tx, 0, zHalf)
+          ]),
+          gridMat
+        ));
+
+        dataGroup.add(new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(tx, 0, -zHalf),
+            new THREE.Vector3(tx, WORLD_H, -zHalf)
+          ]),
+          backGridMat
+        ));
+
+        const lbl = createTextSprite(`${rpmTick.toLocaleString()}`, {
+          font: '600 24px "JetBrains Mono", monospace',
+          color: '#475569',
+          scaleFactor: 0.115
+        });
+        lbl.position.set(tx, -2.5, zHalf + 6);
+        dataGroup.add(lbl);
+      });
+
+      const xTitle = createTextSprite('Frequency (RPM)', {
+        font: 'bold 26px "Inter", sans-serif',
+        color: '#0f172a',
+        scaleFactor: 0.125
+      });
+      xTitle.position.set(0, -3.5, zHalf + 15);
+      dataGroup.add(xTitle);
+
+      // Y-axis (Amplitude IPS) grid lines & tick labels
+      const yTicks = d3.ticks(0, maxIps, 5).filter(v => v >= 0 && v <= maxIps * 1.001);
+      yTicks.forEach(ipsTick => {
+        const ty = mapY(ipsTick);
+        dataGroup.add(new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-WORLD_W / 2, ty, -zHalf),
+            new THREE.Vector3(WORLD_W / 2, ty, -zHalf)
+          ]),
+          gridMat
+        ));
+
+        const lbl = createTextSprite(ipsTick.toFixed(2), {
+          font: '600 24px "JetBrains Mono", monospace',
+          color: '#475569',
+          scaleFactor: 0.115
+        });
+        lbl.position.set(-WORLD_W / 2 - 8, ty, -zHalf);
+        dataGroup.add(lbl);
+      });
+
+      // Back-wall left/right/top frame lines
+      dataGroup.add(new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(-WORLD_W / 2, 0, -zHalf),
+          new THREE.Vector3(-WORLD_W / 2, WORLD_H, -zHalf),
+          new THREE.Vector3(WORLD_W / 2, WORLD_H, -zHalf),
+          new THREE.Vector3(WORLD_W / 2, 0, -zHalf)
+        ]),
+        edgeMat
+      ));
+
+      const yTitle = createTextSprite('Amplitude (IPS)', {
+        font: 'bold 26px "Inter", sans-serif',
+        color: '#0f172a',
+        scaleFactor: 0.125
+      });
+      yTitle.position.set(-WORLD_W / 2 - 2, WORLD_H + 6, -zHalf);
+      dataGroup.add(yTitle);
+
+      // 3D Alert (0.10) & Alarm (0.25) horizontal reference frames
+      [
+        { val: 0.10, color: 0xd97706, label: 'Alert 0.10' },
+        { val: 0.25, color: 0xe11d48, label: 'Alarm 0.25' }
+      ].forEach(ref => {
+        if (ref.val <= maxIps) {
+          const ry = mapY(ref.val);
+          const refMat = new THREE.LineDashedMaterial({ color: ref.color, dashSize: 2.5, gapSize: 2, transparent: true, opacity: 0.78 });
+          const refGeo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-WORLD_W / 2, ry, -zHalf),
+            new THREE.Vector3(WORLD_W / 2, ry, -zHalf),
+            new THREE.Vector3(WORLD_W / 2, ry, zHalf)
+          ]);
+          const refLine = new THREE.Line(refGeo, refMat);
+          refLine.computeLineDistances();
+          dataGroup.add(refLine);
+
+          const refLbl = createTextSprite(ref.label, {
+            font: 'bold 20px "JetBrains Mono", monospace',
+            color: ref.val > 0.2 ? '#e11d48' : '#b45309',
+            bgColor: 'rgba(255,255,255,0.9)',
+            borderColor: ref.val > 0.2 ? '#e11d48' : '#d97706',
+            scaleFactor: 0.1
+          });
+          refLbl.position.set(WORLD_W / 2 + 9, ry, -zHalf);
+          dataGroup.add(refLbl);
+        }
+      });
+
+      // Build independent vertical ribbon surface & Top-10 pulsing peak markers per visible channel
+      visibleDatasets.forEach((ds, idx) => {
+        const zPos = channelCount === 1
+          ? 0
+          : zFront - (idx / (channelCount - 1)) * (zFront - zBack);
+
+        threeState.channelInfos.push({ ds, zPos });
+
+        // Z-axis channel guide line & label
+        const chGuide = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-WORLD_W / 2, 0.02, zPos),
+            new THREE.Vector3(WORLD_W / 2, 0.02, zPos)
+          ]),
+          new THREE.LineBasicMaterial({ color: ds.color, transparent: true, opacity: 0.55 })
+        );
+        dataGroup.add(chGuide);
+
+        const locTag = getChannelLocationName(ds.channel);
+        const chLabelText = locTag ? `CH${ds.channel} · ${locTag.slice(0, 8)}` : `CH${ds.channel}`;
+        const chSprite = createTextSprite(chLabelText, {
+          font: 'bold 22px "JetBrains Mono", monospace',
+          color: '#ffffff',
+          bgColor: ds.color,
+          paddingX: 12,
+          paddingY: 5,
+          scaleFactor: 0.11,
+          radius: 8
+        });
+        chSprite.position.set(WORLD_W / 2 + 11, 2.5, zPos);
+        dataGroup.add(chSprite);
+
+        const samples = extractWindowedRibbonSamples(ds, xMinVis, xMaxVis);
+        if (samples.length < 2) return;
+
+        const segX = samples.length - 1;
+        const geo = new THREE.PlaneGeometry(WORLD_W, 1, segX, 1);
+        const posAttr = geo.attributes.position;
+        const crestPts = [];
+        const basePts = [];
+
+        for (let vi = 0; vi < posAttr.count; vi++) {
+          const isTopRow = posAttr.getY(vi) > 0;
+          const colIdx = vi % (segX + 1);
+          const s = samples[colIdx];
+          const wx = mapX(s.rpm);
+          const wy = isTopRow ? mapY(s.ips) : 0;
+          posAttr.setXYZ(vi, wx, wy, 0);
+        }
+        posAttr.needsUpdate = true;
+        geo.computeVertexNormals();
+
+        for (let i = 0; i < samples.length; i++) {
+          const wx = mapX(samples[i].rpm);
+          const wy = mapY(samples[i].ips);
+          crestPts.push(new THREE.Vector3(wx, wy + 0.05, 0));
+          basePts.push(new THREE.Vector3(wx, 0.03, 0));
+        }
+
+        const isBaseline = state.baselineDatasetId === ds.id;
+        const colorObj = new THREE.Color(ds.color);
+
+        const ribbonMat = new THREE.MeshBasicMaterial({
+          color: colorObj,
+          transparent: true,
+          opacity: isBaseline ? 0.18 : 0.36,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+
+        const ribbonMesh = new THREE.Mesh(geo, ribbonMat);
+        ribbonMesh.position.z = zPos;
+        ribbonMesh.renderOrder = idx + 1;
+        ribbonMesh.userData = { ds, samples, zPos };
+        dataGroup.add(ribbonMesh);
+        threeState.ribbonMeshes.push(ribbonMesh);
+
+        // Top crest line (dashed for baseline)
+        const crestGeo = new THREE.BufferGeometry().setFromPoints(crestPts);
+        let crestLine;
+        if (isBaseline) {
+          const cMat = new THREE.LineDashedMaterial({ color: colorObj, dashSize: 2.0, gapSize: 1.4 });
+          crestLine = new THREE.Line(crestGeo, cMat);
+          crestLine.computeLineDistances();
+        } else {
+          const cMat = new THREE.LineBasicMaterial({ color: colorObj });
+          crestLine = new THREE.Line(crestGeo, cMat);
+        }
+        crestLine.position.z = zPos;
+        crestLine.renderOrder = idx + 10;
+        dataGroup.add(crestLine);
+
+        // Bottom floor-flush reference line
+        const baseLine = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(basePts),
+          new THREE.LineBasicMaterial({ color: colorObj, transparent: true, opacity: 0.45 })
+        );
+        baseLine.position.z = zPos;
+        dataGroup.add(baseLine);
+
+        // Extract Top-10 peaks per channel in active frequency window (ranked 1..10 descending)
+        const topPeaks = extractTopPeaksInWindow(ds, xMinVis, xMaxVis, 10);
+        topPeaks.forEach(pk => {
+          const px = mapX(pk.rpm);
+          const py = mapY(pk.ips);
+
+          // Pulsing red halo sprite (individual material for asynchronous opacity pulse; shared texture)
+          const haloMat = new THREE.SpriteMaterial({
+            map: threeState.sharedPeakHaloTex,
+            transparent: true,
+            opacity: 0.85,
+            depthWrite: false,
+            depthTest: false,
+            blending: THREE.NormalBlending
+          });
+          haloMat.userData = { sharedTexture: true };
+          const halo = new THREE.Sprite(haloMat);
+          halo.position.set(px, py, zPos);
+          halo.renderOrder = 40;
+          dataGroup.add(halo);
+
+          // Compact red core sphere
+          const core = new THREE.Mesh(threeState.sharedSphereGeo, threeState.sharedPeakCoreMat);
+          core.userData = { sharedGeometry: true };
+          core.position.set(px, py, zPos);
+          core.renderOrder = 42;
+          dataGroup.add(core);
+
+          // Rank label 1-10: screen-space anchor center(0.5, -0.35) above dot so it never occludes peak marker
+          const labelMat = new THREE.SpriteMaterial({
+            map: threeState.sharedPeakLabelTexMap[pk.rank],
+            transparent: true,
+            depthWrite: false,
+            depthTest: false
+          });
+          labelMat.userData = { sharedTexture: true };
+          const label = new THREE.Sprite(labelMat);
+          label.center.set(0.5, -0.35);
+          label.position.set(px, py, zPos);
+          label.renderOrder = 44;
+          dataGroup.add(label);
+
+          threeState.peakMarkers.push({
+            core,
+            halo,
+            label,
+            phase: idx * 0.55 + pk.rank * 0.35
+          });
+        });
+      });
+
+      // Sync harmonic markers in 3D scene (0.5X to visible upper bound)
+      if (state.selectedPeak && visibleDatasets.length > 0) {
+        const pk = state.selectedPeak;
+        const maxDomainRpm = getMaxDomainRpm();
+        const fullOrders = getDynamicHarmonicOrders(pk.rpm, maxDomainRpm);
+        let lastLabelX = -9999;
+
+        fullOrders.forEach(order => {
+          const hRpm = pk.rpm * order;
+          if (hRpm < xMinVis || hRpm > xMaxVis) return;
+          const hx = mapX(hRpm);
+          const isFund = order === 1;
+          const isSub = order === 0.5;
+          const hexColor = isFund ? '#dc2626' : isSub ? '#7c3aed' : '#d97706';
+
+          const hMat = new THREE.LineDashedMaterial({
+            color: new THREE.Color(hexColor),
+            dashSize: isFund ? 2.8 : 1.5,
+            gapSize: 1.4,
+            transparent: true,
+            opacity: isFund ? 0.95 : 0.72
+          });
+          const hGeo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(hx, 0.08, zHalf),
+            new THREE.Vector3(hx, 0.08, -zHalf),
+            new THREE.Vector3(hx, WORLD_H, -zHalf)
+          ]);
+          const hLine = new THREE.Line(hGeo, hMat);
+          hLine.computeLineDistances();
+          hLine.renderOrder = 25;
+          dataGroup.add(hLine);
+
+          if (hx - lastLabelX >= 10 || isFund || isSub) {
+            lastLabelX = hx;
+            const oLbl = createTextSprite(`${order}X`, {
+              font: 'bold 22px "JetBrains Mono", monospace',
+              color: hexColor,
+              bgColor: 'rgba(252,250,244,0.92)',
+              borderColor: hexColor,
+              paddingX: 8,
+              paddingY: 3,
+              scaleFactor: 0.095
+            });
+            oLbl.position.set(hx, WORLD_H + 3.5, -zHalf);
+            dataGroup.add(oLbl);
+          }
+        });
+      }
+
+      update3DPeakPulseAndScales(performance.now());
+      if (threeState.renderer && threeState.scene && threeState.camera) {
+        threeState.renderer.render(threeState.scene, threeState.camera);
+      }
+    }
+
+    function pick3DRibbon(event) {
+      if (!threeState.initialized || threeState.ribbonMeshes.length === 0) return null;
+      const rect = threeState.renderer.domElement.getBoundingClientRect();
+      threeState.pointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      threeState.pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+      threeState.raycaster.setFromCamera(threeState.pointerNdc, threeState.camera);
+      const hits = threeState.raycaster.intersectObjects(threeState.ribbonMeshes, false);
+      if (hits.length === 0) return null;
+
+      const hit = hits[0];
+      const { ds, samples, zPos } = hit.object.userData;
+      const spanX = Math.max(1, threeState.lastXMax - threeState.lastXMin);
+      const estRpm = threeState.lastXMin + (hit.point.x / WORLD_W + 0.5) * spanX;
+
+      let lo = 0;
+      let hi = samples.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (samples[mid].rpm < estRpm) lo = mid + 1;
+        else hi = mid;
+      }
+      let best = samples[lo];
+      if (lo > 0 && Math.abs(samples[lo - 1].rpm - estRpm) < Math.abs(best.rpm - estRpm)) {
+        best = samples[lo - 1];
+      }
+
+      const wx = ((best.rpm - threeState.lastXMin) / spanX - 0.5) * WORLD_W;
+      const wy = Math.max(0, Math.min(WORLD_H * 1.15, (best.ips / threeState.lastMaxIps) * WORLD_H));
+      return { ds, sample: best, wx, wy, zPos, hitPoint: hit.point };
+    }
+
+    function pick3DCursorTarget(event) {
+      if (!threeState.initialized || threeState.channelInfos.length === 0) return null;
+      const rect = threeState.renderer.domElement.getBoundingClientRect();
+      threeState.pointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      threeState.pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+      threeState.raycaster.setFromCamera(threeState.pointerNdc, threeState.camera);
+      const spanX = Math.max(1, threeState.lastXMax - threeState.lastXMin);
+      const halfW = WORLD_W / 2;
+      const halfD = threeState.lastWorldD / 2;
+
+      // Prioritize direct ribbon hit point
+      const ribbonHits = threeState.raycaster.intersectObjects(threeState.ribbonMeshes, false);
+      if (ribbonHits.length > 0) {
+        const hit = ribbonHits[0];
+        const { ds } = hit.object.userData;
+        const estRpm = Math.max(
+          threeState.lastXMin,
+          Math.min(threeState.lastXMax, threeState.lastXMin + (hit.point.x / WORLD_W + 0.5) * spanX)
+        );
+        const idx = Math.min(ds.points.length - 1, Math.max(0, Math.round(estRpm / ds.binStep)));
+        const snappedRpm = Math.max(threeState.lastXMin, Math.min(threeState.lastXMax, ds.points[idx].rpm));
+        return { targetRpm: snappedRpm, primaryDsId: ds.id };
+      }
+
+      // Also track across gaps and floor grid with cross-channel guide line
+      if (threeState.floorMesh) {
+        const floorHits = threeState.raycaster.intersectObject(threeState.floorMesh, false);
+        if (floorHits.length > 0) {
+          const p = floorHits[0].point;
+          if (Math.abs(p.x) <= halfW && Math.abs(p.z) <= halfD) {
+            const estRpm = Math.max(
+              threeState.lastXMin,
+              Math.min(threeState.lastXMax, threeState.lastXMin + (p.x / WORLD_W + 0.5) * spanX)
+            );
+            let nearest = threeState.channelInfos[0];
+            let minDz = Infinity;
+            for (const info of threeState.channelInfos) {
+              const dz = Math.abs(info.zPos - p.z);
+              if (dz < minDz) {
+                minDz = dz;
+                nearest = info;
+              }
+            }
+            return { targetRpm: estRpm, primaryDsId: nearest ? nearest.ds.id : null };
+          }
+        }
+      }
+      return null;
+    }
+
+    function handle3DPointerMove(event) {
+      const target = pick3DCursorTarget(event);
+      const tooltipEl = document.getElementById('floating-tooltip');
+      if (!target) {
+        hide3DCursor();
+        tooltipEl.classList.add('hidden');
+        return;
+      }
+
+      const { targetRpm, primaryDsId } = target;
+      const spanX = Math.max(1, threeState.lastXMax - threeState.lastXMin);
+      const zHalf = threeState.lastWorldD / 2;
+      const wxLine = ((targetRpm - threeState.lastXMin) / spanX - 0.5) * WORLD_W;
+
+      // Update dynamic dashed guide line across channels and up the back wall
+      const posAttr = threeState.cursorLine.geometry.attributes.position;
+      posAttr.setXYZ(0, wxLine, 0.22, zHalf);
+      posAttr.setXYZ(1, wxLine, 0.22, -zHalf);
+      posAttr.setXYZ(2, wxLine, WORLD_H, -zHalf);
+      posAttr.needsUpdate = true;
+      threeState.cursorLine.computeLineDistances();
+      threeState.cursorLine.visible = true;
+
+      // Reset pooled dots and update each visible channel
+      threeState.cursorDotsPool.forEach(entry => {
+        entry.group.visible = false;
+      });
+
+      let hudHtml = '';
+      let ttHtml = '';
+      let displayRpm = Math.round(targetRpm);
+
+      threeState.channelInfos.forEach((info, idx) => {
+        const { ds, zPos } = info;
+        const safeColor = escapeHTML(ds.color);
+        const hiColor = escapeHTML(getHighlightTextColor(ds.color));
+        const locName = getChannelLocationName(ds.channel);
+        const locSuffix = locName ? ` · ${escapeHTML(locName)}` : '';
+        const isPrimary = ds.id === primaryDsId;
+        const inChannelRange = targetRpm >= 0 && targetRpm <= ds.maxRpm + ds.binStep * 0.5;
+
+        if (!inChannelRange) {
+          hudHtml += `
+            <span class="inline-flex items-center gap-1 opacity-60">
+              <span class="w-2 h-2 rounded-full border border-white/40" style="background-color:${safeColor}"></span>
+              <strong class="font-bold" style="color:${hiColor}">CH${ds.channel}:</strong>
+              <span class="text-slate-400">--</span>
+            </span>
+          `;
+          ttHtml += `
+            <div class="flex items-center justify-between gap-3 opacity-60">
+              <span class="flex items-center gap-1.5 min-w-0 truncate">
+                <span class="w-2 h-2 rounded-full shrink-0 border border-white/50" style="background-color:${safeColor}"></span>
+                <strong class="font-bold truncate" style="color:${hiColor}">CH${ds.channel}${locSuffix}</strong>
+              </span>
+              <span class="text-slate-400 text-[10px] shrink-0">Out of range</span>
+            </div>
+          `;
+          return;
+        }
+
+        const binIdx = Math.min(ds.points.length - 1, Math.max(0, Math.round(targetRpm / ds.binStep)));
+        const pt = ds.points[binIdx];
+        const ipsVal = pt.rpm < state.highpassRpm ? 0 : pt.ips;
+        if (isPrimary) {
+          displayRpm = Math.round(pt.rpm);
+        }
+
+        const clampedRpm = Math.max(threeState.lastXMin, Math.min(threeState.lastXMax, pt.rpm));
+        const wx = ((clampedRpm - threeState.lastXMin) / spanX - 0.5) * WORLD_W;
+        const wy = Math.max(0, Math.min(WORLD_H * 1.15, (ipsVal / threeState.lastMaxIps) * WORLD_H));
+
+        const entry = getCursorDotPoolEntry(idx);
+        entry.isPrimary = isPrimary;
+        entry.core.material.color.set(ds.color);
+        entry.group.position.set(wx, wy, zPos);
+        entry.group.visible = pt.rpm >= threeState.lastXMin - ds.binStep && pt.rpm <= threeState.lastXMax + ds.binStep;
+
+        hudHtml += `
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full border border-white/40" style="background-color:${safeColor}"></span>
+            <strong class="font-bold" style="color:${hiColor}">CH${ds.channel}:</strong>
+            <strong class="text-white">${ipsVal.toFixed(4)}</strong>
+          </span>
+        `;
+
+        ttHtml += `
+          <div class="flex items-center justify-between gap-3 ${isPrimary ? 'bg-white/10 rounded px-1.5 py-0.5 -mx-1.5' : ''}">
+            <span class="flex items-center gap-1.5 min-w-0 truncate">
+              <span class="w-2 h-2 rounded-full shrink-0 border border-white/50" style="background-color:${safeColor}"></span>
+              <span class="truncate">
+                <strong class="font-bold" style="color:${hiColor}">CH${ds.channel}${locSuffix}</strong>
+                <span class="text-slate-400 text-[10px] ml-0.5">(${Math.round(pt.rpm)})</span>
+              </span>
+            </span>
+            <span class="font-bold text-white shrink-0">${ipsVal.toFixed(4)} IPS</span>
+          </div>
+        `;
+      });
+
+      update3DCursorDotScales();
+
+      document.getElementById('hud-rpm').textContent = displayRpm.toLocaleString();
+      document.getElementById('hud-channels').innerHTML = hudHtml;
+
+      document.getElementById('tt-header-label').textContent = 'Frequency';
+      document.getElementById('tt-rpm').textContent = displayRpm.toLocaleString();
+      document.getElementById('tt-values').innerHTML = ttHtml;
+      tooltipEl.classList.remove('hidden');
+
+      const stageRect = document.getElementById('viewport-stage').getBoundingClientRect();
+      const tx = event.clientX - stageRect.left;
+      const ty = event.clientY - stageRect.top;
+      const ttW = tooltipEl.offsetWidth || 256;
+      const ttH = tooltipEl.offsetHeight || (36 + threeState.channelInfos.length * 22);
+      const posX = tx + ttW + 20 > stageRect.width - 8 ? Math.max(8, tx - ttW - 18) : tx + 18;
+      const posY = Math.max(8, Math.min(stageRect.height - ttH - 8, ty - ttH / 2));
+      tooltipEl.style.left = `${posX}px`;
+      tooltipEl.style.top = `${posY}px`;
+    }
+
+    function handle3DClick(event) {
+      const picked = pick3DRibbon(event);
+      if (!picked) return;
+      state.selectedPeak = {
+        rpm: picked.sample.rpm,
+        ips: picked.sample.ips,
+        channelLabel: picked.ds.label,
+        color: picked.ds.color
+      };
+      updateHarmonicHudBadge();
+      rebuild3DScene();
+    }
+
+    function resize3D() {
+      if (!threeState.initialized) return;
+      const host = document.getElementById('chart-3d-canvas-host');
+      if (!host) return;
+      const w = host.clientWidth;
+      const h = host.clientHeight;
+      if (w < 60 || h < 60) return;
+      threeState.camera.aspect = w / h;
+      threeState.camera.updateProjectionMatrix();
+      threeState.renderer.setSize(w, h, false);
+      update3DPeakPulseAndScales(performance.now());
+      update3DCursorDotScales();
+      threeState.renderer.render(threeState.scene, threeState.camera);
+    }
+
+    function start3DLoop() {
+      if (threeState.rafId !== null || !threeState.initialized) return;
+      const tick = (now) => {
+        if (state.viewMode !== '3d' || state.isPrinting) {
+          threeState.rafId = null;
+          return;
+        }
+        threeState.rafId = requestAnimationFrame(tick);
+
+        if (threeState.cameraTween) {
+          const tw = threeState.cameraTween;
+          const p = Math.min(1, (now - tw.startTime) / tw.duration);
+          const ease = 1 - Math.pow(1 - p, 3);
+          threeState.camera.position.lerpVectors(tw.startPos, tw.endPos, ease);
+          threeState.controls.target.lerpVectors(tw.startTarget, tw.endTarget, ease);
+          if (p >= 1) threeState.cameraTween = null;
+        }
+
+        threeState.controls.update();
+        update3DPeakPulseAndScales(now);
+        update3DCursorDotScales();
+        threeState.renderer.render(threeState.scene, threeState.camera);
+      };
+      threeState.rafId = requestAnimationFrame(tick);
+    }
+
+    function stop3DLoop() {
+      if (threeState.rafId !== null) {
+        cancelAnimationFrame(threeState.rafId);
+        threeState.rafId = null;
+      }
+    }
+
+    /**
+     * 8. View mode switcher (2D Vector Spectrum <-> 3D Multi-Channel Waterfall) & state sync
+     */
+    function syncEmptyPlaceholder() {
+      const visibleDatasets = state.datasets.filter(d => d.visible);
+      const totalCount = state.datasets.length;
+      const placeholder = document.getElementById('empty-chart-placeholder');
+      const titleEl = document.getElementById('empty-placeholder-title');
+      const descEl = document.getElementById('empty-placeholder-desc');
+
+      if (!placeholder) return;
+      placeholder.classList.toggle('hidden', visibleDatasets.length > 0);
+
+      if (visibleDatasets.length === 0 && titleEl && descEl) {
+        if (totalCount === 0) {
+          titleEl.textContent = 'Waiting for AIRVIB® Spectrum Data';
+          descEl.innerHTML = 'Click <strong>Import .TXT</strong> in the top-right corner or drag and drop multiple <code class="font-mono-num text-cyan-700">.TXT</code> files into the left upload area. Data renders by default as a lossless <strong>2D Vector Spectrum</strong>, and you can switch to the <strong>3D Waterfall</strong> view anytime to inspect multi-channel spatial distribution.';
+        } else {
+          titleEl.textContent = `Chart cleared (${totalCount} channel ${totalCount === 1 ? 'file' : 'files'} retained on the left)`;
+          descEl.innerHTML = 'Loaded <code class="font-mono-num text-cyan-700">.TXT</code> files remain in the left list. Re-check any channel or click <strong>Show All</strong> to restore display.';
+        }
+      }
+    }
+
+    function syncActiveViews() {
+      syncEmptyPlaceholder();
+      updateHarmonicHudBadge();
+      updateZoomPresetUI();
+      if (state.viewMode === '2d' || state.isPrinting) {
+        updateChart2D();
+      } else {
+        rebuild3DScene();
+      }
+    }
+
+    function setViewMode(mode) {
+      if (mode !== '2d' && mode !== '3d') return;
+      state.viewMode = mode;
+
+      document.querySelectorAll('.view-mode-btn').forEach(btn => {
+        const isActive = btn.dataset.viewMode === mode;
+        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        btn.classList.toggle('bg-slate-900', isActive);
+        btn.classList.toggle('text-white', isActive);
+        btn.classList.toggle('font-bold', isActive);
+        btn.classList.toggle('shadow-2xs', isActive);
+        btn.classList.toggle('text-slate-600', !isActive);
+        btn.classList.toggle('font-semibold', !isActive);
+        btn.classList.toggle('hover:text-slate-900', !isActive);
+        btn.classList.toggle('hover:bg-slate-100', !isActive);
+      });
+
+      const wrapper2D = document.getElementById('chart-wrapper');
+      const wrapper3D = document.getElementById('chart-3d-wrapper');
+      const camGroup = document.getElementById('camera-presets-group');
+      document.getElementById('floating-tooltip').classList.add('hidden');
+      hide3DCursor();
+
+      if (mode === '2d') {
+        stop3DLoop();
+        wrapper3D.classList.add('hidden');
+        wrapper2D.classList.remove('hidden');
+        camGroup.classList.add('hidden');
+        requestAnimationFrame(() => initChart2D());
+      } else {
+        wrapper2D.classList.add('hidden');
+        wrapper3D.classList.remove('hidden');
+        camGroup.classList.remove('hidden');
+        requestAnimationFrame(() => {
+          if (ensure3DInitialized()) {
+            resize3D();
+            rebuild3DScene();
+            start3DLoop();
+          }
+        });
+      }
+      syncEmptyPlaceholder();
+      updateHarmonicHudBadge();
+      updateZoomPresetUI();
+    }
+
+    /**
+     * 9. Lossless SVG & high-resolution PNG export (2D PNG >= 2400px width)
+     */
+    function export2DSvg() {
+      const svgEl = document.getElementById('spectrum-svg');
+      if (!svgEl) return;
+      const clone = svgEl.cloneNode(true);
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      const vb = (svgEl.getAttribute('viewBox') || '0 0 1200 600').split(/\s+/).map(Number);
+      const w = vb[2] || 1200;
+      const h = vb[3] || 600;
+      clone.setAttribute('width', w);
+      clone.setAttribute('height', h);
+
+      const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      bgRect.setAttribute('width', '100%');
+      bgRect.setAttribute('height', '100%');
+      bgRect.setAttribute('fill', '#fcfaf4');
+      clone.insertBefore(bgRect, clone.firstChild);
+
+      const serialized = new XMLSerializer().serializeToString(clone);
+      const blob = new Blob([serialized], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `airvib_spectrum_${Date.now()}.svg`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function exportCurrentPng() {
+      if (state.viewMode === '3d' && threeState.initialized) {
+        update3DPeakPulseAndScales(performance.now());
+        threeState.renderer.render(threeState.scene, threeState.camera);
+        const dataUrl = threeState.renderer.domElement.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = `airvib_3d_waterfall_${Date.now()}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        return;
+      }
+
+      const svgEl = document.getElementById('spectrum-svg');
+      if (!svgEl) return;
+      const clone = svgEl.cloneNode(true);
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      const vb = (svgEl.getAttribute('viewBox') || '0 0 1200 600').split(/\s+/).map(Number);
+      const origW = Math.max(100, vb[2] || 1200);
+      const origH = Math.max(100, vb[3] || 600);
+      const targetW = Math.max(2400, origW * 2);
+      const targetH = Math.round(targetW * (origH / origW));
+
+      clone.setAttribute('width', targetW);
+      clone.setAttribute('height', targetH);
+
+      const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      bgRect.setAttribute('width', '100%');
+      bgRect.setAttribute('height', '100%');
+      bgRect.setAttribute('fill', '#fcfaf4');
+      clone.insertBefore(bgRect, clone.firstChild);
+
+      const serialized = new XMLSerializer().serializeToString(clone);
+      const svgBlob = new Blob([serialized], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(svgBlob);
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fcfaf4';
+        ctx.fillRect(0, 0, targetW, targetH);
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        URL.revokeObjectURL(url);
+        const pngUrl = canvas.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.href = pngUrl;
+        a.download = `airvib_spectrum_2d_hiRes_${Date.now()}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      };
+      img.onerror = () => URL.revokeObjectURL(url);
+      img.src = url;
+    }
+
+    /**
+     * 10. A4 print snapshot sync (always renders pure 2D vector SVG even when printing from 3D mode)
+     */
+    function preparePrintSnapshot() {
+      state.isPrinting = true;
+      stop3DLoop();
+
+      const now = new Date();
+      document.getElementById('print-timestamp').textContent = now.toLocaleString('en-US', { hour12: false });
+
+      const [rMin, rMax] = getActiveVisibleRpmRange();
+      document.getElementById('print-freq-range').textContent = `${Math.round(rMin).toLocaleString()} – ${Math.round(rMax).toLocaleString()} RPM`;
+
+      const visibleDatasets = state.datasets.filter(d => d.visible);
+      const harmSummary = document.getElementById('print-harmonic-summary');
+      if (state.selectedPeak && visibleDatasets.length > 0) {
+        const orders = getDynamicHarmonicOrders(state.selectedPeak.rpm, getMaxDomainRpm());
+        harmSummary.textContent = `Locked Harmonic Analysis: Fundamental ${Math.round(state.selectedPeak.rpm).toLocaleString()} RPM (${state.selectedPeak.ips.toFixed(4)} IPS) · Range ${orders[0]}X–${orders[orders.length - 1]}X`;
+        harmSummary.style.display = 'block';
+      } else {
+        harmSummary.textContent = '';
+        harmSummary.style.display = 'none';
+      }
+
+      const legendEl = document.getElementById('print-channel-legend');
+      if (visibleDatasets.length === 0) {
+        legendEl.innerHTML = state.datasets.length === 0
+          ? '<div class="col-span-2 text-slate-400">No spectrum channels loaded</div>'
+          : '<div class="col-span-2 text-slate-400">Chart cleared (no visible channels)</div>';
+      } else {
+        legendEl.innerHTML = visibleDatasets.map(ds => {
+          const loc = getChannelLocationName(ds.channel);
+          let peakPt = { rpm: 0, ips: 0 };
+          for (let i = 0; i < ds.points.length; i++) {
+            const p = ds.points[i];
+            if (p.rpm >= Math.max(state.highpassRpm, rMin) && p.rpm <= rMax && p.ips > peakPt.ips) {
+              peakPt = p;
+            }
+          }
+          const isBase = state.baselineDatasetId === ds.id;
+          return `
+            <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-0.5">
+              <div class="flex items-center gap-1.5 min-w-0 truncate">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${escapeHTML(ds.color)}"></span>
+                <span class="font-bold font-mono-num">CH${ds.channel}</span>
+                ${isBase ? '<span class="text-[8px] px-1 rounded bg-amber-100 text-amber-800 border border-amber-300">Baseline</span>' : ''}
+                <span class="truncate">${escapeHTML(ds.cleanName)}${loc ? ` · ${escapeHTML(loc)}` : ''}</span>
+              </div>
+              <span class="font-mono-num shrink-0 text-slate-600">Peak ${peakPt.ips.toFixed(4)} IPS @ ${Math.round(peakPt.rpm).toLocaleString()}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const wrapper2D = document.getElementById('chart-wrapper');
+      const wrapper3D = document.getElementById('chart-3d-wrapper');
+      wrapper3D.classList.add('hidden');
+      wrapper2D.classList.remove('hidden');
+
+      const printW = wrapper2D.clientWidth >= 680 ? wrapper2D.clientWidth : 980;
+      const printH = Math.round(printW * (132 / 194));
+      initChart2D(printW, printH);
+    }
+
+    function restoreAfterPrint() {
+      state.isPrinting = false;
+      const harmSummary = document.getElementById('print-harmonic-summary');
+      if (harmSummary) harmSummary.style.display = '';
+      setViewMode(state.viewMode);
+    }
+
+    /**
+     * 11. Separate clear and full reset logic
+     * - clearSpectrumDisplay(): Clears displayed waveforms, peaks, and harmonics while keeping loaded .TXT files
+     * - resetAllData(): Clears everything (waveforms, loaded .TXT files, work order info, filters, and view)
+     */
+    function clearSpectrumDisplay() {
+      state.datasets.forEach(ds => {
+        ds.visible = false;
+      });
+      state.selectedPeak = null;
+      state.currentZoomTransform = d3.zoomIdentity;
+      state.visibleRpmDomain = null;
+      state.activeZoomPreset = 'full';
+
+      document.getElementById('hud-rpm').textContent = '---';
+      document.getElementById('hud-channels').innerHTML = state.datasets.length > 0
+        ? '<span class="text-slate-300 font-sans">Spectrum cleared · Loaded .TXT files are retained on the left. Check any channel or click "Show All" to display again.</span>'
+        : '<span class="text-slate-400 font-sans">Import AIRVIB .TXT files</span>';
+      document.getElementById('floating-tooltip').classList.add('hidden');
+      hide3DCursor();
+
+      if (gMain && zoomBehavior) {
+        isSyncingZoom = true;
+        gMain.select('.interaction-overlay').call(zoomBehavior.transform, d3.zoomIdentity);
+        isSyncingZoom = false;
+      }
+
+      renderChannelLayers();
+      syncActiveViews();
+    }
+
+    function resetAllData() {
+      state.datasets = [];
+      state.baselineDatasetId = null;
+      state.selectedPeak = null;
+      state.currentZoomTransform = d3.zoomIdentity;
+      state.visibleRpmDomain = null;
+      state.activeZoomPreset = 'full';
+      state.highpassRpm = 0;
+      state.yMaxMode = 'auto';
+
+      const fileInput = document.getElementById('file-input');
+      if (fileInput) fileInput.value = '';
+
+      document.querySelectorAll('.meta-input, .ch-loc-input').forEach(inp => {
+        inp.value = '';
+      });
+      updateWorkorderBadge();
+
+      const hpSelect = document.getElementById('highpass-select');
+      if (hpSelect) hpSelect.value = '0';
+
+      const ymaxSelect = document.getElementById('ymax-select');
+      if (ymaxSelect) ymaxSelect.value = 'auto';
+
+      document.getElementById('hud-rpm').textContent = '---';
+      document.getElementById('hud-channels').innerHTML =
+        '<span class="text-slate-400 font-sans">Import AIRVIB .TXT files</span>';
+      document.getElementById('floating-tooltip').classList.add('hidden');
+      hide3DCursor();
+
+      if (gMain && zoomBehavior) {
+        isSyncingZoom = true;
+        gMain.select('.interaction-overlay').call(zoomBehavior.transform, d3.zoomIdentity);
+        isSyncingZoom = false;
+      }
+
+      renderChannelLayers();
+      setViewMode('2d');
+      if (threeState.initialized) {
+        applyCameraPreset('iso', true);
+        rebuild3DScene();
+      }
+    }
+
+    function handleFiles(fileList) {
+      if (!fileList || fileList.length === 0) return;
+      const files = Array.from(fileList);
+
+      Promise.all(
+        files.map(file => new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            try {
+              const decodedText = decodeAirvibBuffer(e.target.result);
+              resolve(parseAirvibTxt(decodedText, file.name));
+            } catch (err) {
+              console.error('Failed to parse file:', file.name, err);
+              resolve([]);
+            }
+          };
+          reader.onerror = () => resolve([]);
+          reader.readAsArrayBuffer(file);
+        }))
+      ).then(results => {
+        let addedCount = 0;
+        results.forEach(channels => {
+          channels.forEach(ch => {
+            state.datasets.push(ch);
+            addedCount++;
+          });
+        });
+
+        const fileInput = document.getElementById('file-input');
+        if (fileInput) fileInput.value = '';
+
+        if (addedCount > 0) {
+          sortDatasetsByChannel();
+          const usedColors = new Set();
+          state.datasets.forEach(ds => {
+            ds.color = assignDistinctChannelColor(ds.channel, usedColors);
+          });
+
+          state.currentZoomTransform = d3.zoomIdentity;
+          state.visibleRpmDomain = null;
+          state.activeZoomPreset = 'full';
+          state.selectedPeak = null;
+
+          if (gMain && zoomBehavior) {
+            isSyncingZoom = true;
+            gMain.select('.interaction-overlay').call(zoomBehavior.transform, d3.zoomIdentity);
+            isSyncingZoom = false;
+          }
+
+          renderChannelLayers();
+          setViewMode('2d');
+          if (threeState.initialized) {
+            rebuild3DScene();
+          }
+        }
+      });
+    }
+
+    /**
+     * 12. Page initialization & event listener bindings
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) {
+        lucide.createIcons();
+      }
+
+      document.querySelectorAll('.meta-input, .ch-loc-input').forEach(inp => {
+        inp.value = '';
+      });
+
+      renderChannelLayers();
+      initChart2D();
+      syncEmptyPlaceholder();
+      updateZoomPresetUI();
+
+      // Toggle work order panel
+      document.getElementById('btn-toggle-workorder').addEventListener('click', () => {
+        state.workorderOpen = !state.workorderOpen;
+        document.getElementById('workorder-panel').classList.toggle('hidden', !state.workorderOpen);
+        requestAnimationFrame(() => {
+          if (state.viewMode === '2d') initChart2D();
+          else resize3D();
+        });
+      });
+
+      // Toggle left channel layers sidebar
+      document.getElementById('btn-toggle-sidebar').addEventListener('click', () => {
+        state.sidebarCollapsed = !state.sidebarCollapsed;
+        const sidebar = document.getElementById('channel-sidebar');
+        sidebar.classList.toggle('lg:hidden', state.sidebarCollapsed);
+        document.getElementById('sidebar-toggle-label').textContent = state.sidebarCollapsed ? 'Show Layers' : 'Hide Layers';
+        requestAnimationFrame(() => {
+          if (state.viewMode === '2d') initChart2D();
+          else resize3D();
+        });
+      });
+
+      // Show all loaded channels
+      document.getElementById('btn-show-all-channels').addEventListener('click', () => {
+        state.datasets.forEach(ds => {
+          ds.visible = true;
+        });
+        renderChannelLayers();
+        syncActiveViews();
+      });
+
+      document.getElementById('meta-reg').addEventListener('input', updateWorkorderBadge);
+      document.querySelectorAll('.ch-loc-input').forEach(inp => {
+        inp.addEventListener('input', () => {
+          renderChannelLayers();
+          if (state.viewMode === '3d') rebuild3DScene();
+        });
+      });
+
+      // 2D / 3D mode switch buttons
+      document.querySelectorAll('.view-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => setViewMode(btn.dataset.viewMode));
+      });
+
+      // 3D camera presets
+      document.querySelectorAll('.cam-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => applyCameraPreset(btn.dataset.camPreset));
+      });
+
+      // File import & drag-and-drop zone
+      document.getElementById('file-input').addEventListener('change', (e) => handleFiles(e.target.files));
+      const dropZone = document.getElementById('drop-zone');
+      dropZone.addEventListener('click', () => document.getElementById('file-input').click());
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('border-cyan-500', 'bg-cyan-50/40');
+      });
+      dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('border-cyan-500', 'bg-cyan-50/40');
+      });
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('border-cyan-500', 'bg-cyan-50/40');
+        handleFiles(e.dataTransfer.files);
+      });
+
+      // Clear spectrum (keep loaded .TXT files) and Reset All (clear spectrum + .TXT files)
+      document.getElementById('btn-reset-spectrum').addEventListener('click', clearSpectrumDisplay);
+      document.getElementById('btn-reset-all').addEventListener('click', resetAllData);
+
+      // Extended frequency band quick preset buttons (synced with 2D/3D and 3D Top-10 peaks)
+      document.querySelectorAll('.zoom-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (btn.disabled) return;
+          const presetKey = btn.dataset.zoomPreset;
+          const preset = FREQUENCY_PRESETS.find(p => p.key === presetKey);
+          if (!preset) return;
+
+          const domainMax = getMaxDomainRpm();
+          const targetMin = preset.min;
+          const targetMax = preset.max === null ? domainMax : Math.min(preset.max, domainMax);
+          applyRpmWindow(targetMin, targetMax, preset.key, true);
+        });
+      });
+
+      // Custom RPM range input & apply
+      const handleCustomRangeApply = () => {
+        const domainMax = getMaxDomainRpm();
+        const minVal = parseFloat(document.getElementById('custom-rpm-min').value);
+        const maxVal = parseFloat(document.getElementById('custom-rpm-max').value);
+        const safeMin = Number.isFinite(minVal) ? Math.max(0, minVal) : 0;
+        const safeMax = Number.isFinite(maxVal) ? Math.min(domainMax, maxVal) : domainMax;
+        if (safeMax <= safeMin) {
+          applyRpmWindow(0, domainMax, 'full', true);
+          return;
+        }
+        applyRpmWindow(safeMin, safeMax, null, true);
+      };
+
+      document.getElementById('btn-apply-custom-rpm').addEventListener('click', handleCustomRangeApply);
+      ['custom-rpm-min', 'custom-rpm-max'].forEach(id => {
+        document.getElementById(id).addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            handleCustomRangeApply();
+          }
+        });
+      });
+
+      // High-pass filter & Y-axis lock (synced across 2D / 3D)
+      document.getElementById('highpass-select').addEventListener('change', (e) => {
+        state.highpassRpm = parseInt(e.target.value, 10) || 0;
+        syncActiveViews();
+      });
+
+      document.getElementById('ymax-select').addEventListener('change', (e) => {
+        state.yMaxMode = e.target.value;
+        syncActiveViews();
+      });
+
+      document.getElementById('btn-clear-harmonics').addEventListener('click', () => {
+        state.selectedPeak = null;
+        syncActiveViews();
+      });
+
+      document.getElementById('btn-export-svg').addEventListener('click', export2DSvg);
+      document.getElementById('btn-export-png').addEventListener('click', exportCurrentPng);
+
+      document.getElementById('btn-print').addEventListener('click', () => {
+        preparePrintSnapshot();
+        requestAnimationFrame(() => window.print());
+      });
+
+      window.addEventListener('beforeprint', preparePrintSnapshot);
+      window.addEventListener('afterprint', restoreAfterPrint);
+
+      // ResizeObserver to fill viewport cleanly and resize 2D / 3D canvases in sync
+      const stageEl = document.getElementById('viewport-stage');
+      if (stageEl && typeof ResizeObserver !== 'undefined') {
+        let resizeRaf = null;
+        const ro = new ResizeObserver(() => {
+          if (state.isPrinting) return;
+          if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
+          resizeRaf = requestAnimationFrame(() => {
+            resizeRaf = null;
+            if (state.viewMode === '2d') initChart2D();
+            else resize3D();
+          });
+        });
+        ro.observe(stageEl);
+      } else {
+        window.addEventListener('resize', () => {
+          if (state.isPrinting) return;
+          if (state.viewMode === '2d') initChart2D();
+          else resize3D();
+        });
+      }
+    });
+  </script>
+</body>
+</html>
